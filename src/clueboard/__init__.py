@@ -1,0 +1,1 @@
+"""Clueboard application package."""
