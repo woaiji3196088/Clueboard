@@ -221,8 +221,7 @@ function paintEdges(w){
     labels.push('<rect x="'+lx+'" y="'+(y-9.5)+'" width="'+bw+'" height="17" rx="4" fill="#f6f3e9"/>'+
       '<text x="'+(lx+bw/2)+'" y="'+(y+1)+'" text-anchor="middle" font-size="10.5" fill="#79876d">'+safe(t)+'</text>');
   }
-  const childPar=new Map();
-  personRelations.forEach(r=>{
+  const childPar=new Map();  personRelations.forEach(r=>{
     let a=null,b=null;
     if(r.kind==='parent'){a=r.a;b=r.b}if(r.kind==='child'){a=r.b;b=r.a}
     if(!a||!b||!P(a)||!P(b))return;
@@ -258,9 +257,17 @@ function paintEdges(w){
   });
   personRelations.filter(r=>r.kind==='spouse').forEach(r=>{
     const a=P(r.a),b=P(r.b);if(!a||!b)return;
-    const l=X(a)<X(b)?a:b,rt=X(a)<X(b)?b:a,y=YM(a);
-    main.push('<path d="M '+(l._x+CW)+' '+y+' H '+rt._x+'"/>');
-    if(r.label)label((l._x+CW+rt._x)/2,y-9,r.label);
+    const l=X(a)<X(b)?a:b,rt=X(a)<X(b)?b:a;
+    let d,ly;
+    if(Math.abs(YM(a)-YM(b))<8){
+      const y=(YM(a)+YM(b))/2;
+      d='M '+X(l)+' '+y+' H '+X(rt);ly=y-9;
+    }else{
+      const x1=l._x+CW,x2=rt._x,mx=(x1+x2)/2;
+      d='M '+x1+' '+YM(l)+' H '+mx+' V '+YM(rt)+' H '+x2;ly=(YM(l)+YM(rt))/2;
+    }
+    main.push('<path d="'+d+'"/>');
+    if(r.label)label((X(a)+X(b))/2,ly,r.label);
   });
   personRelations.filter(r=>r.kind==='sibling'||r.kind==='other'||!r.kind).forEach(r=>{
     const a=P(r.a),b=P(r.b);if(!a||!b||a===b)return;
@@ -392,7 +399,7 @@ function bindGraph(w){
     if(act==='in')zoomAt(w,gv.s*1.2);
     if(act==='out')zoomAt(w,gv.s/1.2);
     if(act==='fit')fitGraph(w);
-    if(act==='auto'){data.people.forEach(p=>{p.mx=null;p.my=null});layoutGraph();paintEdges(w);paintNodes(w);fitGraph(w);toast('已按关系重新排布')}
+    if(act==='auto'){data.people.forEach(p=>{p.mx=null;p.my=null});layoutGraph();paintEdges(w);paintNodes(w);applyDim(w);fitGraph(w);toast('已按关系重新排布')}
   });
 }
 /* 用关系图替换人物列表 */
