@@ -241,7 +241,7 @@ function paintEdges(w){
   const placed=[];
   const hitRect=(r)=>placed.some(q=>r.x1>q.x0&&r.x0<q.x1&&r.y1>q.y0&&r.y0<q.y1);
   const hitNode=(r)=>data.people.some(p=>r.x1>p._x-2&&r.x0<p._x+CW+2&&r.y1>p._y-2&&r.y0<p._y+CH+2);
-  function label(x,y,t,anchor){
+  function label(x,y,t,anchor,ids){
     const bw=chipW(t),h=17;
     const lx=anchor==='start'?x+6:anchor==='end'?x-bw-6:x-bw/2;
     let ly=y;
@@ -249,8 +249,9 @@ function paintEdges(w){
       const r={x0:lx-2,x1:lx+bw+2,y0:y+dy-h/2-1,y1:y+dy+h/2+1};
       if(!hitRect(r)&&!hitNode(r)){ly=y+dy;placed.push(r);break}
     }
-    labels.push('<rect x="'+lx+'" y="'+(ly-9.5)+'" width="'+bw+'" height="'+h+'" rx="4" fill="#f6f3e9"/>'+
-      '<text x="'+(lx+bw/2)+'" y="'+(ly+1)+'" text-anchor="middle" font-size="10.5" fill="#79876d">'+safe(t)+'</text>');
+    labels.push('<g class="glabel-item" data-ids="'+safe((ids||[]).join(','))+'">'+
+      '<rect x="'+lx+'" y="'+(ly-9.5)+'" width="'+bw+'" height="'+h+'" rx="4" fill="#f6f3e9"/>'+
+      '<text x="'+(lx+bw/2)+'" y="'+(ly+1)+'" text-anchor="middle" font-size="10.5" fill="#79876d">'+safe(t)+'</text></g>');
   }
   function link(r,cls){
     const a=P(r.a),b=P(r.b);if(!a||!b||a===b)return;
@@ -280,8 +281,8 @@ function paintEdges(w){
       }
     }
     const bucket=cls==='soft'?soft:cls==='kin'?kin:main;
-    bucket.push('<path class="'+cls+'" d="'+d+'"/>');
-    if(r.label)label(lx,ly,r.label);
+    bucket.push('<path class="'+cls+'" data-a="'+safe(r.a)+'" data-b="'+safe(r.b)+'" d="'+d+'"/>');
+    if(r.label)label(lx,ly,r.label,null,[r.a,r.b]);
   }
   const childPar=new Map();
   personRelations.forEach(r=>{
@@ -306,7 +307,7 @@ function paintEdges(w){
       const key=grp.slice().sort().join('|');
       const trunkX=(X(parents[0])+X(parents[parents.length-1]))/2;
       const startY=grp.length>1?YM(parents[0]):YB(parents[0]);
-      if(!units.has(key))units.set(key,{trunkX,startY,children:[],label:list[0].label});
+      if(!units.has(key))units.set(key,{trunkX,startY,children:[],label:list[0].label,pids:grp.slice()});
       units.get(key).children.push(c);
     });
   });
@@ -314,10 +315,11 @@ function paintEdges(w){
     const cxs=u.children.map(c=>X(c)),cys=u.children.map(c=>c._y);
     const busY=Math.max(u.startY+20,Math.min(...cys)-34);
     const xs=[u.trunkX,...cxs],spanMin=Math.min(...xs),spanMax=Math.max(...xs);
-    main.push('<path d="M '+u.trunkX+' '+u.startY+' V '+busY+'"/>');
-    if(spanMax-spanMin>1)main.push('<path d="M '+spanMin+' '+busY+' H '+spanMax+'"/>');
-    u.children.forEach(c=>main.push('<path d="M '+X(c)+' '+busY+' V '+c._y+'"/>'));
-    if(u.label)label(spanMin+2,busY+13,u.label,'start');
+    const pids=u.children.length?u.pids.join(','):'',kids=u.children.map(c=>c.id).join(',');
+    main.push('<path data-a="'+safe(pids)+'" data-b="'+safe(kids)+'" d="M '+u.trunkX+' '+u.startY+' V '+busY+'"/>');
+    if(spanMax-spanMin>1)main.push('<path data-a="'+safe(pids)+'" data-b="'+safe(kids)+'" d="M '+spanMin+' '+busY+' H '+spanMax+'"/>');
+    u.children.forEach(c=>main.push('<path data-a="'+safe(pids)+'" data-b="'+safe(c.id)+'" d="M '+X(c)+' '+busY+' V '+c._y+'"/>'));
+    if(u.label)label(spanMin+2,busY+13,u.label,'start',u.pids.concat(u.children.map(c=>c.id)));
   });
   personRelations.filter(r=>r.kind==='spouse').forEach(r=>{
     const a=P(r.a),b=P(r.b);if(!a||!b)return;
@@ -330,8 +332,8 @@ function paintEdges(w){
       const x1=l._x+CW,x2=rt._x,mx=(x1+x2)/2;
       d='M '+x1+' '+YM(l)+' H '+mx+' V '+YM(rt)+' H '+x2;ly=(YM(l)+YM(rt))/2;
     }
-    main.push('<path d="'+d+'"/>');
-    if(r.label)label((X(a)+X(b))/2,ly,r.label);
+    main.push('<path data-a="'+safe(a.id)+'" data-b="'+safe(b.id)+'" d="'+d+'"/>');
+    if(r.label)label((X(a)+X(b))/2,ly,r.label,null,[a.id,b.id]);
   });
   personRelations.forEach(r=>{
     if(r.kind==='parent'||r.kind==='child'){if(!relIsBlood(r))link(r,'soft');}
@@ -384,14 +386,33 @@ function zoomAt(w,next,cx,cy){
 function applyDim(w){
   const root=w.gv&&w.gv.root;if(!root)return;
   const sel=(w.sel||[]).filter(Boolean);
+  const state={};
+  const onOf=p=>{
+    if(!p)return true;
+    const has=p.tags||[];
+    return !sel.length||(w.selMode==='or'?sel.some(t=>has.includes(t)):sel.every(t=>has.includes(t)));
+  };
   root.querySelectorAll('.gnode').forEach(el=>{
     const p=data.people.find(x=>x.id===el.getAttribute('data-id'));
-    const has=p?(p.tags||[]):[];
-    const ok=!sel.length||(p&&(w.selMode==='or'?sel.some(t=>has.includes(t)):sel.every(t=>has.includes(t))));
+    const ok=onOf(p);
+    if(p)state[p.id]=ok;
     el.style.opacity=ok?'':'.26';
   });
-}
-function graphFits(w){
+  root.querySelectorAll('.gedge path').forEach(path=>{
+    if(!sel.length){path.style.opacity='';return}
+    const as=(path.getAttribute('data-a')||'').split(',').filter(Boolean);
+    const bs=(path.getAttribute('data-b')||'').split(',').filter(Boolean);
+    const aOn=!as.length||as.some(id=>state[id]!==false);
+    const bOn=!bs.length||bs.some(id=>state[id]!==false);
+    path.style.opacity=aOn&&bOn?'':(aOn||bOn?'.32':'.16');
+  });
+  root.querySelectorAll('.glabel-item').forEach(el=>{
+    if(!sel.length){el.style.opacity='';return}
+    const ids=(el.getAttribute('data-ids')||'').split(',').filter(Boolean);
+    const anyOn=ids.some(id=>state[id]!==false),allOn=ids.every(id=>state[id]!==false);
+    el.style.opacity=allOn?'':(anyOn?'.38':'.14');
+  });
+}function graphFits(w){
   const host=w.el&&w.el.querySelector('.list'),gv=w.gv;if(!host||!gv)return true;
   const vw=host.clientWidth||360,vh=host.clientHeight||300,b=bbox();
   const x0=gv.tx+b.x0*gv.s,x1=gv.tx+b.x1*gv.s,y0=gv.ty+b.y0*gv.s,y1=gv.ty+b.y1*gv.s;
