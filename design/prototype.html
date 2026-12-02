@@ -330,9 +330,16 @@ function applyDim(w){
   const sel=(w.sel||[]).filter(Boolean);
   root.querySelectorAll('.gnode').forEach(el=>{
     const p=data.people.find(x=>x.id===el.getAttribute('data-id'));
-    const ok=!sel.length||(p&&sel.every(t=>(p.tags||[]).includes(t)));
+    const has=p?(p.tags||[]):[];
+    const ok=!sel.length||(p&&(w.selMode==='or'?sel.some(t=>has.includes(t)):sel.every(t=>has.includes(t))));
     el.style.opacity=ok?'':'.26';
   });
+}
+function graphFits(w){
+  const host=w.el&&w.el.querySelector('.list'),gv=w.gv;if(!host||!gv)return true;
+  const vw=host.clientWidth||360,vh=host.clientHeight||300,b=bbox();
+  const x0=gv.tx+b.x0*gv.s,x1=gv.tx+b.x1*gv.s,y0=gv.ty+b.y0*gv.s,y1=gv.ty+b.y1*gv.s;
+  return x0>=-1&&y0>=-1&&x1<=vw+1&&y1<=vh+1;
 }
 function drawGraph(w){
   const host=w.el&&w.el.querySelector('.list');if(!host)return;
@@ -352,7 +359,7 @@ function drawGraph(w){
   gv.svg=svg;gv.root=svg.querySelector('.groot');
   gv.ego=svg.querySelector('.gedge');gv.egl=svg.querySelector('.glabel');gv.eng=svg.querySelector('.gnodes');
   paintEdges(w);paintNodes(w);applyDim(w);bindGraph(w);
-  if(!gv.init)fitGraph(w);else applyT(w);
+  if(!gv.init||!graphFits(w))fitGraph(w);else applyT(w);
 }
 function bindGraph(w){
   const svg=w.gv.svg,gv=w.gv;
@@ -421,30 +428,85 @@ $('#personModal').innerHTML='<form class="dialog person-dialog" id="pf"><header>
   '<label class="field" for="pfSkills">技能<textarea id="pfSkills" placeholder="擅长什么，或有什么特殊能力"></textarea></label>'+
   '<label class="field" for="pfTraits">性格<textarea id="pfTraits" placeholder="谨慎、冲动、表面温和…"></textarea></label></section>'+
   '<section><h4>人物关系</h4><div id="pfRelations"></div><button class="subtle" id="pfAddRel" type="button">＋ 添加关系</button>'+
-  '<div class="empty">关系类型决定连线方式，描述会显示在连线旁边。</div></section>'+
+  '<div class="empty">选好关系后，标签会按两人的性别和年龄自动生成；信息不足时才需要确认。</div></section>'+
   '<section><h4>相关事件</h4><div id="pfEvents"></div></section>'+
   '<div class="error" id="pfError" role="alert"></div></div>'+
   '<div class="actions"><button type="button" class="danger" id="pfDelete">删除人物</button><button type="button" id="pfCancel">取消</button><button class="save-person" type="submit">保存</button></div></form>';
 let editPerson=null,editorWin=null;
+function personAgeVal(v){const m=String(v||'').match(/\d+/);return m?+m[0]:null}
+function relDerive(cat,self,other,dir){
+  const g1=self.gender,g2=other.gender,ya=personAgeVal(self.age),yb=personAgeVal(other&&other.age);
+  if(cat==='夫妻')return{kind:'spouse',label:'夫妻'};
+  if(cat==='情侣'||cat==='前任'||cat==='暧昧'||cat==='祖孙'||cat==='叔侄')return{kind:'other',label:cat};
+  if(cat==='兄弟姐妹'){
+    let label='兄弟姐妹';
+    if(g1&&g2){
+      if(g1===g2)label=g1==='男'?'兄弟':'姐妹';
+      else if(ya!=null&&yb!=null&&ya!==yb)label=(ya>yb?g1:g2)==='男'?'兄妹':'姐弟';
+    }
+    return{kind:'sibling',label};
+  }
+  let selfIsParent=cat==='父母';
+  if(ya!=null&&yb!=null&&ya!==yb)selfIsParent=ya>yb;
+  else if(dir)selfIsParent=dir==='self';
+  else return{kind:'parent',need:'dir'};
+  const par=selfIsParent?self:other,kid=selfIsParent?other:self;
+  const role=par.gender==='男'?'父':par.gender==='女'?'母':'';
+  const label=!role?'父母':role+(kid.gender==='男'?'子':kid.gender==='女'?'女':'亲');
+  return{kind:'parent',label,selfIsParent};
+}
+function refreshRelRows(){[...$('#pfRelations').children].forEach(r=>{if(r._paint)r._paint()})}
 function relRow(edge){
   const row=document.createElement('div');row.className='rel-row';
-  const others=data.people.filter(p=>p!==(editPerson)||p.id!==editPerson.id);
+  const others=data.people.filter(p=>!editPerson||p.id!==editPerson.id);
+  const cats=['夫妻','情侣','前任','暧昧','父母','子女','兄弟姐妹','祖孙','叔侄','其他'];
+  let cat='夫妻';
+  if(edge){
+    if(edge.kind==='spouse')cat='夫妻';
+    else if(edge.kind==='sibling')cat='兄弟姐妹';
+    else if(edge.kind==='parent')cat=edge.selfIsParent?'父母':'子女';
+    else cat=['情侣','前任','暧昧','祖孙','叔侄'].indexOf(edge.label)>=0?edge.label:'其他';
+  }
   row.innerHTML='<select class="rel-person" aria-label="关联人物"><option value="">选择人物</option>'+
     others.map(p=>'<option value="'+safe(p.id)+'">'+safe(p.title)+'</option>').join('')+'</select>'+
-    '<select class="rel-kind" aria-label="关系类型">'+Object.keys(KIND_NAMES).map(k=>'<option value="'+k+'">'+KIND_NAMES[k]+'</option>').join('')+'</select>'+
-    '<input class="rel-label" placeholder="关系描述，如：夫妻、父子" maxlength="20">'+
-    '<button type="button" class="remove" aria-label="移除关系">×</button>';
+    '<select class="rel-cat" aria-label="关系">'+cats.map(c=>'<option>'+c+'</option>').join('')+'</select>'+
+    '<button type="button" class="remove" aria-label="移除关系">×</button>'+
+    '<div class="rel-note"></div>';
   row.querySelector('.rel-person').value=edge&&edge.other||'';
-  row.querySelector('.rel-kind').value=edge&&edge.kind||'other';
-  row.querySelector('.rel-label').value=edge&&edge.label||'';
-  const kindSel=row.querySelector('.rel-kind'),labelIn=row.querySelector('.rel-label');
-  kindSel.dataset.auto=edge?'0':'1';
-  kindSel.onchange=()=>kindSel.dataset.auto='0';
-  labelIn.oninput=()=>{if(kindSel.dataset.auto==='1'){const k=guessKind(labelIn.value);if(k)kindSel.value=k}};
+  row.querySelector('.rel-cat').value=cat;
+  let dir=edge&&edge.kind==='parent'?(edge.selfIsParent?'self':'other'):null;
+  let free=edge&&cat==='其他'?edge.label:'';
+  const note=row.querySelector('.rel-note');
+  function paint(){
+    cat=row.querySelector('.rel-cat').value;
+    const otherId=row.querySelector('.rel-person').value;
+    const other=data.people.find(p=>p.id===otherId);
+    if(!other){row._rel=null;note.innerHTML='选好人物后自动生成关系标签';return}
+    const self={gender:$('#pfGender').value,age:$('#pfAge').value};
+    if(cat==='其他'){
+      row._rel={kind:'other',label:free||'其他'};
+      note.innerHTML='<input class="rel-free" maxlength="20" placeholder="自定义关系，如：师徒" value="'+safe(free)+'">';
+      const inp=note.querySelector('input');
+      inp.oninput=()=>{free=inp.value.trim();row._rel={kind:'other',label:free||'其他'}};
+      return;
+    }
+    const d=relDerive(cat,self,other,dir);
+    if(d.need==='dir'){
+      row._rel=null;
+      note.innerHTML='<span>年龄未填或相同，谁是长辈？</span><button type="button" data-d="self">我是长辈</button><button type="button" data-d="other">'+safe(other.title)+'是长辈</button>';
+      note.querySelectorAll('button').forEach(b=>b.onclick=()=>{dir=b.dataset.d;paint()});
+      return;
+    }
+    row._rel={kind:d.kind,label:d.label,selfIsParent:d.selfIsParent};
+    note.innerHTML='连线标签：<b>'+safe(d.label)+'</b>'+(d.kind==='parent'?' · '+(d.selfIsParent?'你是长辈':'对方是长辈'):'');
+  }
+  row._paint=paint;
+  row.querySelector('.rel-person').onchange=()=>{dir=null;paint()};
+  row.querySelector('.rel-cat').onchange=()=>{dir=null;paint()};
   row.querySelector('.remove').onclick=()=>row.remove();
+  paint();
   $('#pfRelations').append(row);
-}
-function openPersonEditor(w,r){
+}function openPersonEditor(w,r){
   editorWin=w;editPerson=r;
   $('#pfTitle').textContent=r?'编辑人物':'新增人物';
   $('#pfName').value=r?r.title||'':'';
@@ -456,7 +518,7 @@ function openPersonEditor(w,r){
   $('#pfTags').value=r?(r.tags||[]).join('、'):'';
   $('#pfRelations').innerHTML='';
   if(r)personRelations.filter(e=>e.a===r.id||e.b===r.id).forEach(e=>{
-    relRow({other:e.a===r.id?e.b:e.a,kind:e.kind,label:e.label});
+    relRow({other:e.a===r.id?e.b:e.a,kind:e.kind,label:e.label,selfIsParent:e.kind==='parent'&&e.a===r.id});
   });
   $('#pfAddRel').disabled=data.people.filter(p=>!r||p.id!==r.id).length===0;
   $('#pfDelete').hidden=!r;
@@ -481,10 +543,11 @@ $('#pf').onsubmit=ev=>{
   const rows=[...$('#pfRelations').children];
   const edges=[];
   for(const row of rows){
-    const other=row.querySelector('.rel-person').value,label=row.querySelector('.rel-label').value.trim();
-    if(!other&&!label)continue;
-    if(!other||!label){$('#pfError').textContent='已添加的关系需要选择人物并填写描述，或点 × 移除。';return}
-    edges.push({other,kind:row.querySelector('.rel-kind').value,label});
+    const other=row.querySelector('.rel-person').value;
+    if(!other)continue;
+    const st=row._rel;
+    if(!st){$('#pfError').textContent='有一段关系还不明确，请先选择谁是长辈。';return}
+    edges.push({other,kind:st.kind,label:st.label,selfIsParent:st.selfIsParent});
   }
   const p=editPerson||{id:entityId('person'),body:''};
   Object.assign(p,{
@@ -495,7 +558,7 @@ $('#pf').onsubmit=ev=>{
   p.meta=[p.age?p.age+'岁':'',p.identity].filter(Boolean).join(' · ')||'人物档案';
   if(!editPerson)data.people.push(p);
   for(let i=personRelations.length-1;i>=0;i--)if(personRelations[i].a===p.id||personRelations[i].b===p.id)personRelations.splice(i,1);
-  edges.forEach(e=>personRelations.push({id:entityId('relation'),a:p.id,b:e.other,kind:e.kind,label:e.label}));
+  edges.forEach(e=>{const swapped=e.kind==='parent'&&e.selfIsParent===false;personRelations.push({id:entityId('relation'),a:swapped?e.other:p.id,b:swapped?p.id:e.other,kind:e.kind,label:e.label})});
   const picked=new Set([...$('#pfEvents').querySelectorAll('input:checked')].map(c=>c.value));
   data.time.forEach(e=>{e.people=e.people||[];e.people=e.people.filter(id=>id!==p.id);if(picked.has(e.id))e.people.push(p.id)});
   $('#personModal').hidden=true;refreshAll();
@@ -510,11 +573,19 @@ wins.forEach(w=>{if(w.active==='people')list(w)});
 .taglist button{border-radius:20px;font-size:12px;padding:6px 12px;background:#fffef9;border:1px solid #d5ddc8;color:#4a5742;cursor:pointer}
 .taglist button.on{background:#e5ecda;border-color:#b6c8a2}
 .taglist .cnt{opacity:.5;margin-left:5px;font-size:11px}
-.chips button.more{border:1px dashed #c3cfb4;color:#6d7c5f}
+.chips button.more{border:1px dashed #c3cfb4;color:#6d7c5f}.rel-row{grid-template-columns:1fr 104px 24px!important;margin-bottom:10px}
+.rel-note{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px;color:#79876d}
+.rel-note b{color:#3f4c37;font-weight:600}
+.rel-note button{border:1px solid #d5ddc8;background:#fffef9;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer;color:#4a5742}
+.rel-note button:hover{background:#e5ecda}
+.rel-note .rel-free{margin:0;padding:5px 8px;font-size:12px}
+.tag-dialog .seg{display:inline-flex;border:1px solid #d5ddc8;border-radius:8px;overflow:hidden;margin-bottom:12px}
+.tag-dialog .seg button{border:0;background:#fffef9;padding:6px 12px;font-size:12px;cursor:pointer;color:#5c6a50}
+.tag-dialog .seg button.on{background:#e5ecda;color:#3f4c37}
 </style>
 <div class="modal" id="tagModal" hidden><div class="dialog tag-dialog">
-<header><h3>按标签筛选</h3><small>可多选；选中多个标签时，只突出同时具备这些标签的人物。</small></header>
-<div class="taglist" id="tagList"></div>
+<header><h3>按标签筛选</h3><small>可多选。选“同时满足”只突出具备全部选中标签的人物，选“任一满足”则满足一个即可。</small></header>
+<div class="seg" id="tagMode"><button type="button" data-m="and">同时满足</button><button type="button" data-m="or">任一满足</button></div><div class="taglist" id="tagList"></div>
 <div class="actions"><button type="button" id="tagClear">清空</button><button type="button" class="save-person" id="tagDone">完成</button></div>
 </div></div>
 <script>
@@ -541,11 +612,30 @@ function openTagModal(w){
   const tags=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,'zh'));
   $('#tagList').innerHTML=tags.length?tags.map(t=>'<button type="button" data-t="'+safe(t)+'" class="'+(w.sel.includes(t)?'on':'')+'">'+safe(t)+'<span class="cnt">'+counts[t]+'</span></button>').join(''):'<p class="empty">还没有标签，可以在人物表单的“标签”里填写。</p>';
   $('#tagList').querySelectorAll('button').forEach(b=>b.onclick=()=>{toggleTag(tagWin,b.dataset.t);b.classList.toggle('on')});
+  syncTagMode();
   $('#tagModal').hidden=false;
 }
 $('#tagDone').onclick=()=>{$('#tagModal').hidden=true;renderChips(tagWin)};
 $('#tagClear').onclick=()=>{tagWin.sel=[];$('#tagList').querySelectorAll('button').forEach(b=>b.classList.remove('on'));applyDim(tagWin)};
-function renderChips(w){
+function syncTagMode(){
+  const seg=$('#tagMode');if(!seg||!tagWin)return;
+  const m=tagWin.selMode==='or'?'or':'and';
+  seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+}
+(function(){
+  const seg=$('#tagMode');
+  if(seg)seg.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(!tagWin)return;
+    tagWin.selMode=b.dataset.m;
+    syncTagMode();
+    applyDim(tagWin);
+    if(tagWin.el)$('#tagModal').hidden=false;
+  });
+  ['pfName','pfGender','pfAge'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el){el.addEventListener('input',refreshRelRows);el.addEventListener('change',refreshRelRows)}
+  });
+})();function renderChips(w){
   const box=w.el.querySelector('.chips');if(!box)return;
   const counts=tagCounts();
   const all=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,'zh'));
@@ -566,7 +656,7 @@ const baseFilters=filters;
 filters=function(w){
   baseFilters(w);
   if(w.active!=='people')return;
-  w.sel=w.sel||[];
+  w.sel=w.sel||[];w.selMode=w.selMode||'and';
   renderChips(w);
 };
 refreshAll();
