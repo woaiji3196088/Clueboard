@@ -185,7 +185,7 @@ function layoutGraph(){
     const i=row.findIndex(p=>p.id===r.a),j=row.findIndex(p=>p.id===r.b);
     if(i<0||j<0||j===i+1)return;const n=row.splice(j,1)[0];row.splice(i+1,0,n);
   })});
-  const isSpouse=(a,b)=>personRelations.some(r=>r.kind==='spouse'&&((r.a===a.id&&r.b===b.id)||(r.a===b.id&&r.b===a.id)));
+  const isSpouse=(a,b)=>personRelations.some(r=>(r.kind==='spouse'||r.kind==='sibling')&&((r.a===a.id&&r.b===b.id)||(r.a===b.id&&r.b===a.id)));
   const rowGap=(row,i)=>i>=row.length-1?0:GX_+(isSpouse(row[i],row[i+1])?46:0);
   const widths=rows.map(r=>r.length?r.reduce((s,p,i)=>s+CW+rowGap(r,i),0):0);
   const maxW=Math.max(CW,...widths);
@@ -209,22 +209,86 @@ function layoutGraph(){
 function graphSig(){
   return JSON.stringify([data.people.map(p=>[p.id,p.title,p.gender,p.age,p.identity]),personRelations.map(r=>[r.a,r.b,r.kind,r.label])]);
 }
+function relIsBlood(r){
+  if(r.kind==='other'||!r.kind)return false;
+  const t=String(r.label||'');
+  return !/养|继|义|干/.test(t);
+}
+function anchorOf(p,dx,dy){
+  const cx=p._x+CW/2,cy=p._y+CH/2;
+  if(Math.abs(dx)<1e-6&&Math.abs(dy)<1e-6)return{x:cx,y:cy};
+  const tx=Math.abs(dx)<1e-6?Infinity:(CW/2)/Math.abs(dx);
+  const ty=Math.abs(dy)<1e-6?Infinity:(CH/2)/Math.abs(dy);
+  const t=Math.min(tx,ty);
+  return{x:cx+dx*t,y:cy+dy*t};
+}
+function segHits(x1,y1,x2,y2,skip){
+  for(let i=1;i<20;i++){
+    const t=i/20,x=x1+(x2-x1)*t,y=y1+(y2-y1)*t;
+    for(const p of data.people){
+      if(skip&&skip(p))continue;
+      if(x>p._x-3&&x<p._x+CW+3&&y>p._y-3&&y<p._y+CH+3)return true;
+    }
+  }
+  return false;
+}
 function paintEdges(w){
   const eg=w.gv.ego,lg=w.gv.egl;if(!eg||!lg)return;
   const P=id=>data.people.find(p=>p.id===id);
   const X=p=>p._x+CW/2,YB=p=>p._y+CH,YM=p=>p._y+CH/2;
   const main=[],kin=[],soft=[],labels=[];
   const chipW=t=>[...String(t)].reduce((s,c)=>s+(/[\u0000-\u00ff]/.test(c)?6.4:11),0)+11;
+  const placed=[];
+  const hitRect=(r)=>placed.some(q=>r.x1>q.x0&&r.x0<q.x1&&r.y1>q.y0&&r.y0<q.y1);
+  const hitNode=(r)=>data.people.some(p=>r.x1>p._x-2&&r.x0<p._x+CW+2&&r.y1>p._y-2&&r.y0<p._y+CH+2);
   function label(x,y,t,anchor){
-    const bw=chipW(t);
+    const bw=chipW(t),h=17;
     const lx=anchor==='start'?x+6:anchor==='end'?x-bw-6:x-bw/2;
-    labels.push('<rect x="'+lx+'" y="'+(y-9.5)+'" width="'+bw+'" height="17" rx="4" fill="#f6f3e9"/>'+
-      '<text x="'+(lx+bw/2)+'" y="'+(y+1)+'" text-anchor="middle" font-size="10.5" fill="#79876d">'+safe(t)+'</text>');
+    let ly=y;
+    for(const dy of [0,-20,20,-38,38,-56,56]){
+      const r={x0:lx-2,x1:lx+bw+2,y0:y+dy-h/2-1,y1:y+dy+h/2+1};
+      if(!hitRect(r)&&!hitNode(r)){ly=y+dy;placed.push(r);break}
+    }
+    labels.push('<rect x="'+lx+'" y="'+(ly-9.5)+'" width="'+bw+'" height="'+h+'" rx="4" fill="#f6f3e9"/>'+
+      '<text x="'+(lx+bw/2)+'" y="'+(ly+1)+'" text-anchor="middle" font-size="10.5" fill="#79876d">'+safe(t)+'</text>');
   }
-  const childPar=new Map();  personRelations.forEach(r=>{
+  function link(r,cls){
+    const a=P(r.a),b=P(r.b);if(!a||!b||a===b)return;
+    const c1={x:a._x+CW/2,y:a._y+CH/2},c2={x:b._x+CW/2,y:b._y+CH/2};
+    const dx=c2.x-c1.x,dy=c2.y-c1.y;
+    const p1=anchorOf(a,dx,dy),p2=anchorOf(b,-dx,-dy);
+    const skip=q=>q===a||q===b;
+    let d='M '+p1.x+' '+p1.y+' L '+p2.x+' '+p2.y;
+    let lx=(p1.x+p2.x)/2,ly=(p1.y+p2.y)/2-9;
+    if(segHits(p1.x,p1.y,p2.x,p2.y,skip)){
+      const mx=(p1.x+p2.x)/2,my=(p1.y+p2.y)/2;
+      const len=Math.hypot(dx,dy)||1;
+      let nx=-dy/len,ny=dx/len;
+      if(ny>0){nx=-nx;ny=-ny}
+      let done=false;
+      for(const k of [34,56,84,120]){
+        const qx=mx+nx*k,qy=my+ny*k;
+        if(!segHits(p1.x,p1.y,qx,qy,skip)&&!segHits(qx,qy,p2.x,p2.y,skip)){
+          d='M '+p1.x+' '+p1.y+' Q '+qx+' '+qy+' '+p2.x+' '+p2.y;
+          lx=(p1.x+2*qx+p2.x)/4;ly=(p1.y+2*qy+p2.y)/4-8;done=true;break;
+        }
+      }
+      if(!done){
+        const qx=mx+nx*56,qy=my+ny*56;
+        d='M '+p1.x+' '+p1.y+' Q '+qx+' '+qy+' '+p2.x+' '+p2.y;
+        lx=(p1.x+2*qx+p2.x)/4;ly=(p1.y+2*qy+p2.y)/4-8;
+      }
+    }
+    const bucket=cls==='soft'?soft:cls==='kin'?kin:main;
+    bucket.push('<path class="'+cls+'" d="'+d+'"/>');
+    if(r.label)label(lx,ly,r.label);
+  }
+  const childPar=new Map();
+  personRelations.forEach(r=>{
     let a=null,b=null;
     if(r.kind==='parent'){a=r.a;b=r.b}if(r.kind==='child'){a=r.b;b=r.a}
     if(!a||!b||!P(a)||!P(b))return;
+    if(!relIsBlood(r))return;
     if(!childPar.has(b))childPar.set(b,[]);
     childPar.get(b).push({par:a,label:r.label});
   });
@@ -269,23 +333,14 @@ function paintEdges(w){
     main.push('<path d="'+d+'"/>');
     if(r.label)label((X(a)+X(b))/2,ly,r.label);
   });
-  personRelations.filter(r=>r.kind==='sibling'||r.kind==='other'||!r.kind).forEach(r=>{
-    const a=P(r.a),b=P(r.b);if(!a||!b||a===b)return;
-    const kinEdge=r.kind==='sibling',bucket=kinEdge?kin:soft,cls=kinEdge?'kin':'soft';
-    if(Math.abs(a._y-b._y)<2){
-      const ay=Math.max(YB(a),YB(b))+48,mx=(X(a)+X(b))/2;
-      bucket.push('<path class="'+cls+'" d="M '+X(a)+' '+YB(a)+' Q '+mx+' '+ay+' '+X(b)+' '+YB(b)+'"/>');
-      if(r.label)label(.25*X(a)+.5*mx+.25*X(b),.25*YB(a)+.5*ay+.25*YB(b)+4,r.label);
-    }else{
-      const ay=(YM(a)+YM(b))/2-46;
-      bucket.push('<path class="'+cls+'" d="M '+X(a)+' '+YM(a)+' Q '+((X(a)+X(b))/2-20)+' '+ay+' '+X(b)+' '+YM(b)+'"/>');
-      if(r.label)label((X(a)+X(b))/2,(YM(a)+YM(b))/2-38,r.label);
-    }
+  personRelations.forEach(r=>{
+    if(r.kind==='parent'||r.kind==='child'){if(!relIsBlood(r))link(r,'soft');}
+    else if(r.kind==='sibling')link(r,'kin');
+    else if(r.kind==='other'||!r.kind)link(r,'soft');
   });
   eg.innerHTML=soft.join('')+kin.join('')+main.join('');
   lg.innerHTML=labels.join('');
-}
-function paintNodes(w){
+}function paintNodes(w){
   const ng=w.gv.eng;if(!ng)return;
   ng.innerHTML=data.people.map(p=>{
     const kind=p.gender==='男'?'m':p.gender==='女'?'f':'u';
