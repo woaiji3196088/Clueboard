@@ -342,6 +342,7 @@ function paintEdges(w){
   });
   eg.innerHTML=soft.join('')+kin.join('')+main.join('');
   lg.innerHTML=labels.join('');
+  if(w.gv.root)applyDim(w);
 }function paintNodes(w){
   const ng=w.gv.eng;if(!ng)return;
   ng.innerHTML=data.people.map(p=>{
@@ -466,7 +467,7 @@ function bindGraph(w){
       node.mx=node._x;node.my=node._y;
       const el=svg.querySelector('.gnode[data-id="'+CSS.escape(node.id)+'"]');
       if(el)el.setAttribute('transform','translate('+node._x+','+node._y+')');
-      paintEdges(w);
+      paintEdges(w);applyDim(w);
     }else if(pan){
       gv.tx=pan.tx+(e.clientX-pan.x);gv.ty=pan.ty+(e.clientY-pan.y);applyT(w);
     }
