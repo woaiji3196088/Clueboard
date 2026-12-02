@@ -80,7 +80,7 @@ wins.forEach(w=>list(w));
 .gsvg{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 .gsvg:active{cursor:grabbing}
 .gsvg path{fill:none;stroke:#aebb9f;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
-.gsvg path.soft{stroke:#bdc7b0;stroke-dasharray:4 4}
+.gsvg path.soft{stroke:#c2cbb6;stroke-dasharray:4 4}.gsvg path.kin{stroke:#a3b194;stroke-width:1.5}
 .gnode{cursor:pointer}
 .gnode rect{fill:#eceee2;stroke:#a9b59b;stroke-width:1.2}
 .gnode.m rect{fill:#dbe6d0;stroke:#82a06f}
@@ -213,7 +213,7 @@ function paintEdges(w){
   const eg=w.gv.ego,lg=w.gv.egl;if(!eg||!lg)return;
   const P=id=>data.people.find(p=>p.id===id);
   const X=p=>p._x+CW/2,YB=p=>p._y+CH,YM=p=>p._y+CH/2;
-  const main=[],soft=[],labels=[];
+  const main=[],kin=[],soft=[],labels=[];
   const chipW=t=>[...String(t)].reduce((s,c)=>s+(/[\u0000-\u00ff]/.test(c)?6.4:11),0)+11;
   function label(x,y,t,anchor){
     const bw=chipW(t);
@@ -271,17 +271,18 @@ function paintEdges(w){
   });
   personRelations.filter(r=>r.kind==='sibling'||r.kind==='other'||!r.kind).forEach(r=>{
     const a=P(r.a),b=P(r.b);if(!a||!b||a===b)return;
+    const kinEdge=r.kind==='sibling',bucket=kinEdge?kin:soft,cls=kinEdge?'kin':'soft';
     if(Math.abs(a._y-b._y)<2){
       const ay=Math.max(YB(a),YB(b))+48,mx=(X(a)+X(b))/2;
-      soft.push('<path class="soft" d="M '+X(a)+' '+YB(a)+' Q '+mx+' '+ay+' '+X(b)+' '+YB(b)+'"/>');
+      bucket.push('<path class="'+cls+'" d="M '+X(a)+' '+YB(a)+' Q '+mx+' '+ay+' '+X(b)+' '+YB(b)+'"/>');
       if(r.label)label(.25*X(a)+.5*mx+.25*X(b),.25*YB(a)+.5*ay+.25*YB(b)+4,r.label);
     }else{
       const ay=(YM(a)+YM(b))/2-46;
-      soft.push('<path class="soft" d="M '+X(a)+' '+YM(a)+' Q '+((X(a)+X(b))/2-20)+' '+ay+' '+X(b)+' '+YM(b)+'"/>');
+      bucket.push('<path class="'+cls+'" d="M '+X(a)+' '+YM(a)+' Q '+((X(a)+X(b))/2-20)+' '+ay+' '+X(b)+' '+YM(b)+'"/>');
       if(r.label)label((X(a)+X(b))/2,(YM(a)+YM(b))/2-38,r.label);
     }
   });
-  eg.innerHTML=soft.join('')+main.join('');
+  eg.innerHTML=soft.join('')+kin.join('')+main.join('');
   lg.innerHTML=labels.join('');
 }
 function paintNodes(w){
@@ -354,7 +355,7 @@ function drawGraph(w){
   host.dataset.sig=sig;
   host.innerHTML='<svg class="gsvg" xmlns="http://www.w3.org/2000/svg"><g class="groot"><g class="gedge"></g><g class="glabel"></g><g class="gnodes"></g></g></svg>'+
     '<div class="gtools"><button data-g="auto">自动排布</button><button data-g="fit">适应窗口</button><span class="gzoom"><button data-g="out" aria-label="缩小">−</button><b>100%</b><button data-g="in" aria-label="放大">＋</button></span></div>'+
-    '<div class="glegend"><i class="lm"></i>男<i class="lf"></i>女 · 拖动人物可调整位置</div>';
+    '<div class="glegend"><i class="lm"></i>男<i class="lf"></i>女 · 实线亲属，虚线其他</div>';
   const svg=host.querySelector('.gsvg');
   gv.svg=svg;gv.root=svg.querySelector('.groot');
   gv.ego=svg.querySelector('.gedge');gv.egl=svg.querySelector('.glabel');gv.eng=svg.querySelector('.gnodes');
