@@ -327,10 +327,11 @@ function zoomAt(w,next,cx,cy){
 }
 function applyDim(w){
   const root=w.gv&&w.gv.root;if(!root)return;
-  const f=w.filter&&w.filter!=='全部'?w.filter:null;
+  const sel=(w.sel||[]).filter(Boolean);
   root.querySelectorAll('.gnode').forEach(el=>{
     const p=data.people.find(x=>x.id===el.getAttribute('data-id'));
-    el.style.opacity=f&&p&&p.tag!==f?'.26':'';
+    const ok=!sel.length||(p&&sel.every(t=>(p.tags||[]).includes(t)));
+    el.style.opacity=ok?'':'.26';
   });
 }
 function drawGraph(w){
@@ -416,6 +417,7 @@ $('#personModal').innerHTML='<form class="dialog person-dialog" id="pf"><header>
   '<label class="field" for="pfGender">性别<select id="pfGender"><option value="">未标注</option><option>男</option><option>女</option></select></label></div>'+
   '<div class="two-fields"><label class="field" for="pfAge">年龄<input id="pfAge" maxlength="12" placeholder="可留空"></label>'+
   '<label class="field" for="pfIdentity">身份<input id="pfIdentity" maxlength="30" placeholder="医生、管家…"></label></div>'+
+  '<label class="field" for="pfTags">标签<input id="pfTags" maxlength="80" placeholder="用顿号分隔，例如：赵家、医生、关键证人"></label>'+
   '<label class="field" for="pfSkills">技能<textarea id="pfSkills" placeholder="擅长什么，或有什么特殊能力"></textarea></label>'+
   '<label class="field" for="pfTraits">性格<textarea id="pfTraits" placeholder="谨慎、冲动、表面温和…"></textarea></label></section>'+
   '<section><h4>人物关系</h4><div id="pfRelations"></div><button class="subtle" id="pfAddRel" type="button">＋ 添加关系</button>'+
@@ -451,6 +453,7 @@ function openPersonEditor(w,r){
   $('#pfIdentity').value=r?r.identity||'':'';
   $('#pfSkills').value=r?r.skills||'':'';
   $('#pfTraits').value=r?r.traits||'':'';
+  $('#pfTags').value=r?(r.tags||[]).join('、'):'';
   $('#pfRelations').innerHTML='';
   if(r)personRelations.filter(e=>e.a===r.id||e.b===r.id).forEach(e=>{
     relRow({other:e.a===r.id?e.b:e.a,kind:e.kind,label:e.label});
@@ -483,11 +486,12 @@ $('#pf').onsubmit=ev=>{
     if(!other||!label){$('#pfError').textContent='已添加的关系需要选择人物并填写描述，或点 × 移除。';return}
     edges.push({other,kind:row.querySelector('.rel-kind').value,label});
   }
-  const p=editPerson||{id:entityId('person'),tag:'主角',body:''};
+  const p=editPerson||{id:entityId('person'),body:''};
   Object.assign(p,{
     title:name,gender:$('#pfGender').value,age:$('#pfAge').value.trim(),
     identity:$('#pfIdentity').value.trim(),skills:$('#pfSkills').value.trim(),traits:$('#pfTraits').value.trim()
   });
+  p.tags=parseTags($('#pfTags').value);
   p.meta=[p.age?p.age+'岁':'',p.identity].filter(Boolean).join(' · ')||'人物档案';
   if(!editPerson)data.people.push(p);
   for(let i=personRelations.length-1;i>=0;i--)if(personRelations[i].a===p.id||personRelations[i].b===p.id)personRelations.splice(i,1);
@@ -501,4 +505,69 @@ $('#pfName').oninput=()=>$('#pfError').textContent='';
 function refreshAll(){wins.forEach(w=>{if(!w.el.isConnected)return;try{filters(w);list(w)}catch(e){console.error(e)}})}
 wins.forEach(w=>{if(w.active==='people')list(w)});
 </script>
-</body></html>
+<style>
+.taglist{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
+.taglist button{border-radius:20px;font-size:12px;padding:6px 12px;background:#fffef9;border:1px solid #d5ddc8;color:#4a5742;cursor:pointer}
+.taglist button.on{background:#e5ecda;border-color:#b6c8a2}
+.taglist .cnt{opacity:.5;margin-left:5px;font-size:11px}
+.chips button.more{border:1px dashed #c3cfb4;color:#6d7c5f}
+</style>
+<div class="modal" id="tagModal" hidden><div class="dialog tag-dialog">
+<header><h3>按标签筛选</h3><small>可多选；选中多个标签时，只突出同时具备这些标签的人物。</small></header>
+<div class="taglist" id="tagList"></div>
+<div class="actions"><button type="button" id="tagClear">清空</button><button type="button" class="save-person" id="tagDone">完成</button></div>
+</div></div>
+<script>
+function parseTags(v){
+  return [...new Set(String(v||'').split(/[、,，;；\/\s]+/).map(s=>s.trim()).filter(Boolean))].slice(0,10);
+}
+(function(){
+  const demo={'王五':['赵家','管家'],'赵六':['赵家','退休教师'],'陈七':['陈家'],'张三':['赵家','医生'],'李四':['李家','律师'],'孙八':['赵家','学生']};
+  data.people.forEach(p=>{
+    if(!Array.isArray(p.tags))p.tags=demo[p.title]||(p.tag&&p.tag!=='主角'&&p.tag!=='配角'?[p.tag]:[]);
+    delete p.tag;
+  });
+})();
+function tagCounts(){
+  const c={};data.people.forEach(p=>(p.tags||[]).forEach(t=>c[t]=(c[t]||0)+1));return c;
+}
+function toggleTag(w,t){
+  const i=w.sel.indexOf(t);i<0?w.sel.push(t):w.sel.splice(i,1);
+  renderChips(w);applyDim(w);
+}
+let tagWin=null;
+function openTagModal(w){
+  tagWin=w;const counts=tagCounts();
+  const tags=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,'zh'));
+  $('#tagList').innerHTML=tags.length?tags.map(t=>'<button type="button" data-t="'+safe(t)+'" class="'+(w.sel.includes(t)?'on':'')+'">'+safe(t)+'<span class="cnt">'+counts[t]+'</span></button>').join(''):'<p class="empty">还没有标签，可以在人物表单的“标签”里填写。</p>';
+  $('#tagList').querySelectorAll('button').forEach(b=>b.onclick=()=>{toggleTag(tagWin,b.dataset.t);b.classList.toggle('on')});
+  $('#tagModal').hidden=false;
+}
+$('#tagDone').onclick=()=>{$('#tagModal').hidden=true;renderChips(tagWin)};
+$('#tagClear').onclick=()=>{tagWin.sel=[];$('#tagList').querySelectorAll('button').forEach(b=>b.classList.remove('on'));applyDim(tagWin)};
+function renderChips(w){
+  const box=w.el.querySelector('.chips');if(!box)return;
+  const counts=tagCounts();
+  const all=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b,'zh'));
+  const inline=all.slice(0,2);
+  box.innerHTML='';
+  const add=(label,on,fn,cls)=>{
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    b.className=(on?'on':'')+(cls?' '+cls:'');b.onclick=fn;box.appendChild(b);
+  };
+  add('全部',!w.sel.length,()=>{w.sel=[];renderChips(w);applyDim(w)});
+  inline.forEach(t=>add(t,w.sel.includes(t),()=>toggleTag(w,t)));
+  if(all.length>2){
+    const extra=w.sel.filter(t=>!inline.includes(t)).length;
+    add(extra?'更多 · '+extra:'更多',extra>0,()=>openTagModal(w),'more');
+  }
+}
+const baseFilters=filters;
+filters=function(w){
+  baseFilters(w);
+  if(w.active!=='people')return;
+  w.sel=w.sel||[];
+  renderChips(w);
+};
+refreshAll();
+</script></body></html>
