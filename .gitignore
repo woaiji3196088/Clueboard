@@ -27,3 +27,5 @@ Desktop.ini
 .idea/
 .vscode/
 *.swp
+
+design/_*
