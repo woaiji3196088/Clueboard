@@ -886,6 +886,8 @@ filters=function(w){
 };
 const baseList3=list;
 list=function(w){
+  const q=w.el&&w.el.querySelector('.foot .quick');
+  if(q)q.hidden=(w.active==='clues'||w.active==='people');
   if(w.active==='clues'&&w.el){renderClues(w);return}
   baseList3(w);
 };
