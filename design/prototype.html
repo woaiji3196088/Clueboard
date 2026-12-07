@@ -1192,13 +1192,13 @@ function renderFlow(w){
   return '<div class="rt-tools">'+
       '<button type="button" id="rtAdd">＋ 记一条</button>'+
       '<div class="rt-seg"><button type="button" data-m="person" class="'+(mode==='person'?'on':'')+'">按人</button>'+
-        '<button type="button" data-m="room" class="'+(mode==='room'?'on':'')+'">按房间</button></div>'+
+        '<button type="button" data-m="room" class="'+(mode==='room'?'on':'')+'">按地点</button></div>'+
       '<span>'+people+' 人 · '+rows.length+' 段</span></div>'+
     (rows.length
       ? '<div class="rt-axis">'+ticks+'</div><div class="rt-body"><div class="rt-grid">'+lattice+'</div>'+lanes+'</div>'+
         '<div class="rt-legend">'+legend+'</div>'+
-        '<p class="rt-tip">点色块改时间和房间；点空白处按那个钟点记一条。带红边的色块是同一个人时间重叠，多半是两处说法对不上。</p>'
-      : '<div class="route-empty"><b>还没有动线记录</b><p>按"谁、几点、在哪个房间"记一条，横轴会自动收放。</p></div>');
+        '<p class="rt-tip">点色块改时间和地点；点空白处按那个钟点记一条。带红边的色块是同一个人时间重叠，多半是两处说法对不上。</p>'
+      : '<div class="route-empty"><b>还没有动线记录</b><p>按"谁、几点、在哪个地点"记一条，横轴会自动收放。</p></div>');
 }
 
 function bindFlow(w){
@@ -1265,7 +1265,7 @@ $('#rtModal').innerHTML='<form class="dialog" id="rtf"><header><h3 id="rtTitle">
   '<small>时间写"21:15"这样就行；只记案发当天。</small></header><div class="person-fields">'+
   '<div class="two-fields">'+
     '<label class="field" for="rtPerson">人物<select id="rtPerson"></select></label>'+
-    '<label class="field" for="rtRoom">房间<input id="rtRoom" list="rtRoomList" maxlength="20" placeholder="书房、走廊…"><datalist id="rtRoomList"></datalist></label>'+
+    '<label class="field" for="rtRoom">地点<input id="rtRoom" list="rtRoomList" maxlength="20" placeholder="书房、走廊…"><datalist id="rtRoomList"></datalist></label>'+
   '</div>'+
   '<div class="two-fields">'+
     '<label class="field" for="rtStart">从<input id="rtStart" maxlength="5" placeholder="20:45"></label>'+
