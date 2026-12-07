@@ -995,6 +995,15 @@ Array.from(wins).forEach(w=>{if(w.active==='clues'){filters(w);renderClues(w)}})
 .rt-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:10.5px;color:#7d8775}
 .rt-legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
 .rt-tip{margin:8px 0 0;font-size:10.5px;line-height:1.6;color:#98a08c}
+.rt-spacer{flex:1}
+.rt-case{font-size:10.5px;color:#8a7a5f;border:1px dashed #d8c8a8;background:#fffdf5;border-radius:6px;padding:2px 7px;cursor:pointer}
+.rt-case.on{color:#b4685a;border-color:#d8a99c;background:#fdf3ef}
+.rt-case:hover{background:#f6efe0}
+.rt-caseline{position:absolute;top:0;bottom:0;width:1.5px;background:#c4685a;opacity:.55;pointer-events:none;z-index:2}
+.rt-caseline::before{content:"";position:absolute;top:-3px;left:-3px;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid #c4685a}
+.rt-alibi{margin:8px 0 0;font-size:10.5px;line-height:1.6;color:#6f7d64}
+.rt-alibi b{color:#b4685a;font-weight:600;margin-right:2px}
+.rt-ghost{position:absolute;top:2px;bottom:2px;border-radius:4px;background:#c9d3ba;border:1px dashed #7d9c6a;pointer-events:none}
 .rt-warn{margin-top:8px;font-size:11px;line-height:1.5;color:#b4685a}
 </style>
 <script>
@@ -1083,21 +1092,22 @@ function rtEnsure(){
   window.__rtSeeded=true;
   if(Array.isArray(data.routes)&&data.routes.length)return;
   const pid=n=>{const x=data.people.find(y=>y.title===n);return x?x.id:''};
-  const mk=(id,n,room,start,end,src,note)=>({id:id,person:pid(n),room:room,start:start,end:end,src:src,note:note||''});
+  const mk=(id,n,room,start,end,src,note,act)=>({id:id,person:pid(n),room:room,start:start,end:end,src:src,note:note||'',act:act||''});
   data.routes=[
-    mk('rt-1','张三','客厅','20:30','20:45','剧本','晚饭后众人散开'),
-    mk('rt-2','张三','书房','20:45','21:20','口述','张三说自己一直在书房'),
-    mk('rt-3','张三','走廊','21:00','21:05','推测','和书房那条对不上'),
-    mk('rt-4','李四','客厅','20:30','20:50','剧本',''),
-    mk('rt-5','李四','花园','20:50','21:15','口述','陈七说看见他在花园'),
-    mk('rt-6','王五','厨房','20:35','21:10','剧本',''),
-    mk('rt-7','王五','走廊','21:10','21:25','推测',''),
-    mk('rt-8','赵六','客厅','20:30','21:00','剧本',''),
-    mk('rt-9','陈七','客厅','20:30','20:55','剧本',''),
-    mk('rt-10','陈七','花园','20:55','21:20','口述',''),
-    mk('rt-11','孙八','客厅','20:30','21:00','剧本',''),
-    mk('rt-12','孙八','书房','21:00','21:10','推测','')
+    mk('rt-1','张三','客厅','20:30','20:45','剧本','晚饭后众人散开','和赵六说话'),
+    mk('rt-2','张三','书房','20:45','21:20','口述','张三说自己一直在书房','翻抽屉'),
+    mk('rt-3','张三','走廊','21:00','21:05','推测','和书房那条对不上',''),
+    mk('rt-4','李四','客厅','20:30','20:50','剧本','','收拾餐具'),
+    mk('rt-5','李四','花园','20:50','21:15','口述','陈七说看见他在花园','抽烟'),
+    mk('rt-6','王五','厨房','20:35','21:10','剧本','','烧水'),
+    mk('rt-7','王五','走廊','21:10','21:25','推测','',''),
+    mk('rt-8','赵六','客厅','20:30','21:00','剧本','','打盹'),
+    mk('rt-9','陈七','客厅','20:30','20:55','剧本','','织毛衣'),
+    mk('rt-10','陈七','花园','20:55','21:20','口述','','找猫'),
+    mk('rt-11','孙八','客厅','20:30','21:00','剧本','','写作业'),
+    mk('rt-12','孙八','书房','21:00','21:10','推测','','还书')
   ].filter(r=>r.person);
+  data.caseTime=data.caseTime||'21:15';
 }
 
 function rtRoomIndex(room){
@@ -1152,12 +1162,28 @@ function rtBlock(r,span,mode,rows,row,rowCount){
   const total=span.hi-span.lo;
   const left=(a-span.lo)/total*100;
   const width=Math.max(1.4,(b-a)/total*100);
-  const label=mode==='room'?rtName(r.person):r.room;
+  const primary=mode==='room'?rtName(r.person):r.room;
+  const act=String(r.act||'').trim();
+  const px=width/100*340;
+  const label=px>=108&&act?(primary+' · '+act):(px>=32?primary:'');
   const bad=rtOverlap(r,rows)?' warn':'';
-  const top=2+row*19,height=Math.max(15,rowCount>1?15:16);
-  const show=p=>p>9?(mode==='room'?rtName(r.person):r.room):'';
-  const txt=show(width);
-  return '<div class="rt-block'+bad+'" data-rt="'+r.id+'" style="left:'+left.toFixed(2)+'%;width:'+width.toFixed(2)+'%;top:'+top+'px;height:'+height+'px;background:'+rtColor(r.room)+'" title="'+safe(label+' '+r.start+'–'+r.end+(r.note?' · '+r.note:''))+'">'+(txt?'<span>'+safe(txt)+'</span>':'')+'</div>';
+  const top=2+row*19;
+  const tip=primary+' '+r.start+'–'+r.end+(act?' · '+act:'')+(r.note?' · '+r.note:'');
+  return '<div class="rt-block'+bad+'" data-rt="'+r.id+'" style="left:'+left.toFixed(2)+'%;width:'+width.toFixed(2)+'%;top:'+top+'px;height:15px;background:'+rtColor(r.room)+'" title="'+safe(tip)+'">'+(label?'<span>'+safe(label)+'</span>':'')+'</div>';
+}
+
+function rtAlibi(caseMin,rows){
+  const byRoom={},none=[];
+  const people=[];
+  rows.forEach(r=>{if(!people.includes(r.person))people.push(r.person)});
+  people.forEach(id=>{
+    const hit=rows.find(r=>r.person===id&&rtMin(r.start)<=caseMin&&rtMin(r.end)>=caseMin);
+    if(hit){(byRoom[hit.room]=byRoom[hit.room]||[]).push(rtName(id))}
+    else none.push(rtName(id));
+  });
+  const parts=Object.keys(byRoom).map(k=>k+'：'+byRoom[k].join('、'));
+  if(none.length)parts.push('空档：'+none.join('、'));
+  return parts.join('　');
 }
 
 function renderFlow(w){
@@ -1165,7 +1191,7 @@ function renderFlow(w){
   const mode=w.rtMode||'person';
   const q=String(w.query||'').trim().toLowerCase();
   const rows=data.routes.filter(r=>r.person).filter(r=>!q||
-    (rtName(r.person)+' '+r.room+' '+(r.note||'')+' '+r.start+' '+r.end).toLowerCase().includes(q));
+    (rtName(r.person)+' '+r.room+' '+(r.act||'')+' '+(r.note||'')+' '+r.start+' '+r.end).toLowerCase().includes(q));
   const span=rtSpan(rows);
   const total=span.hi-span.lo;
   let ticks='',lattice='';
@@ -1193,15 +1219,22 @@ function renderFlow(w){
   const people=rows.map(r=>r.person).filter((v,i,a)=>a.indexOf(v)===i).length;
   const rooms=rows.map(r=>r.room).filter((v,i,a)=>a.indexOf(v)===i);
   const legend=rooms.map(k=>'<span><i style="background:'+rtColor(k)+'"></i>'+safe(k)+'</span>').join('');
+  const caseMin=rtMin(data.caseTime);
+  const caseChip='<button type="button" class="rt-case'+(caseMin!=null?' on':'')+'" id="rtCase">'+
+    (caseMin!=null?'作案 '+rtClock(caseMin):'设置作案时间')+'</button>';
+  const inSpan=caseMin!=null&&caseMin>=span.lo&&caseMin<=span.hi;
+  const caseLine=inSpan?'<div class="rt-caseline" style="left:'+(((caseMin-span.lo)/total)*100).toFixed(2)+'%"></div>':'';
+  const alibi=caseMin!=null&&rows.length?'<p class="rt-alibi"><b>'+rtClock(caseMin)+'</b>　'+safe(rtAlibi(caseMin,rows))+'</p>':'';
   return '<div class="rt-tools">'+
       '<div class="rt-seg"><button type="button" data-m="person" class="'+(mode==='person'?'on':'')+'">按人</button>'+
         '<button type="button" data-m="room" class="'+(mode==='room'?'on':'')+'">按地点</button></div>'+
-      '<span>'+people+' 人 · '+rows.length+' 段</span></div>'+
+      '<span>'+people+' 人 · '+rows.length+' 段</span>'+
+      '<span class="rt-spacer"></span>'+caseChip+'</div>'+
     (rows.length
-      ? '<div class="rt-axis">'+ticks+'</div><div class="rt-body"><div class="rt-grid">'+lattice+'</div>'+lanes+'</div>'+
-        '<div class="rt-legend">'+legend+'</div>'+
-        '<p class="rt-tip">点色块改时间地点，按住可以左右拖；点空白处按那个钟点记一条。带红边的色块是同一个人时间重叠，多半是两处说法对不上。</p>'
-      : '<div class="route-empty"><b>还没有动线记录</b><p>按"谁、几点、在哪个地点"记一条，横轴会自动收放。</p></div>');
+      ? '<div class="rt-axis">'+ticks+'</div><div class="rt-body"><div class="rt-grid">'+lattice+'</div>'+caseLine+lanes+'</div>'+
+        '<div class="rt-legend">'+legend+'</div>'+alibi+
+        '<p class="rt-tip">按住空白处左右拖，直接生成一段动线；点色块改细节，按住色块可以整体挪时间。带红边的色块是同一个人时间重叠，多半是两处说法对不上。</p>'
+      : '<div class="route-empty"><b>还没有动线记录</b><p>在下面的时间轴按住拖一段，就会生成一条记录。</p></div>');
 }
 
 function bindFlow(w){
@@ -1209,6 +1242,8 @@ function bindFlow(w){
   if(!host)return;
   const add=host.querySelector('#rtAdd');
   if(add)add.onclick=()=>openRoute(null);
+  const caseBtn=host.querySelector('#rtCase');
+  if(caseBtn)caseBtn.onclick=()=>openCase();
   host.querySelectorAll('.rt-seg button').forEach(b=>{
     b.onclick=()=>{w.rtMode=b.dataset.m;renderTime(w)};
   });
@@ -1257,20 +1292,63 @@ function bindFlow(w){
           el.style.transform='';
         }
       };
-      el.setPointerCapture(ev.pointerId);
+      try{el.setPointerCapture(ev.pointerId)}catch(e){}
       el.addEventListener('pointermove',move);
       window.addEventListener('pointerup',up);
     });
   });
   host.querySelectorAll('.rt-track').forEach(track=>{
-    track.onclick=ev=>{
+    track.addEventListener('pointerdown',ev=>{
+      if(ev.button!==0)return;
       if(ev.target.closest('.rt-block'))return;
       const rect=track.getBoundingClientRect();
-      const rows=data.routes.filter(r=>r.person);
-      const span=rtSpan(rows);
-      const t=span.lo+Math.round(((ev.clientX-rect.left)/rect.width)*(span.hi-span.lo));
-      openRoute(null,{lane:track.dataset.lane,mode:w.rtMode||'person',at:rtClock(t)});
-    };
+      const span=rtSpan(data.routes.filter(r=>r.person));
+      const total=span.hi-span.lo;
+      const toMin=x=>Math.max(0,span.lo+Math.round((((x-rect.left)/rect.width)*total)/5)*5);
+      const a0=toMin(ev.clientX);
+      let b0=a0+5,dragged=false;
+      const ghost=document.createElement('div');
+      ghost.className='rt-ghost';
+      track.appendChild(ghost);
+      const draw=(a,b)=>{
+        const l=(Math.min(a,b)-span.lo)/total*100;
+        const ww=Math.max(Math.abs(b-a)/total*100,0.6);
+        ghost.style.left=l+'%';ghost.style.width=ww+'%';
+      };
+      draw(a0,b0);
+      const move=e2=>{
+        b0=toMin(e2.clientX);
+        if(Math.abs(b0-a0)>=5)dragged=true;
+        draw(a0,b0);
+      };
+      const up=()=>{
+        track.removeEventListener('pointermove',move);
+        window.removeEventListener('pointerup',up);
+        ghost.remove();
+        const lane=track.dataset.lane,mode=w.rtMode||'person';
+        if(!dragged){
+          openRoute(null,{lane:lane,mode:mode,at:rtClock(a0),end:rtClock(a0+15)});
+          return;
+        }
+        const s=Math.min(a0,b0),e=Math.max(a0,b0);
+        const rec={id:'rt-'+Math.random().toString(36).slice(2,8),start:rtClock(s),end:rtClock(e),src:'剧本',note:'',act:''};
+        if(mode==='person')rec.person=lane;else rec.room=lane;
+        if(mode==='person'){rec.room='';}
+        rec.__draft=true;
+        data.routes.push(rec);
+        if(!rec.person||!rec.room){
+          refreshFlow();
+          openRoute(rec.id);
+          return;
+        }
+        delete rec.__draft;
+        refreshFlow();
+        toast('已记下 '+rtClock(s)+'–'+rtClock(e)+' · '+rec.room+'，点色块补上在做什么');
+      };
+      try{track.setPointerCapture(ev.pointerId)}catch(e){}
+      track.addEventListener('pointermove',move);
+      window.addEventListener('pointerup',up);
+    });
   });
 }
 
@@ -1296,14 +1374,23 @@ function openRoute(id,preset){
   $('#rtPerson').value=r.person||(preset&&preset.mode==='person'?preset.lane:data.people[0].id);
   $('#rtRoom').value=r.room||(preset&&preset.mode==='room'?preset.lane:'');
   $('#rtStart').value=r.start||(preset&&preset.at)||'';
-  $('#rtEnd').value=r.end||(preset&&preset.at?rtClock(rtMin(preset.at)+15):'');
+  $('#rtEnd').value=r.end||(preset&&preset.end)||'';
+  $('#rtAct').value=r.act||'';
   $('#rtSrc').value=r.src||'剧本';
   $('#rtNote').value=r.note||'';
   $('#rtError').textContent='';
   $('#rtDelete').hidden=!routeEditing;
   rtWarn({person:$('#rtPerson').value,start:$('#rtStart').value,end:$('#rtEnd').value});
   $('#rtModal').hidden=false;
-  $('#rtStart').focus();
+  ($('#rtAct')||$('#rtStart')).focus();
+}
+
+function openCase(){
+  rtEnsure();
+  $('#caseAt').value=data.caseTime||'';
+  $('#caseError').textContent='';
+  $('#caseModal').hidden=false;
+  $('#caseAt').focus();
 }
 
 if(!document.getElementById('rtModal')){
@@ -1321,6 +1408,7 @@ $('#rtModal').innerHTML='<form class="dialog" id="rtf"><header><h3 id="rtTitle">
     '<label class="field" for="rtStart">从<input id="rtStart" maxlength="5" placeholder="20:45"></label>'+
     '<label class="field" for="rtEnd">到<input id="rtEnd" maxlength="5" placeholder="21:20"></label>'+
   '</div>'+
+  '<label class="field" for="rtAct">在做什么<input id="rtAct" maxlength="24" placeholder="翻书桌、洗杯子、和人吵架…"></label>'+
   '<label class="field" for="rtSrc">来源<select id="rtSrc"><option>剧本</option><option>口述</option><option>推测</option></select></label>'+
   '<label class="field" for="rtNote">备注<textarea id="rtNote" rows="2" maxlength="120" placeholder="谁说的、哪一页"></textarea></label>'+
   '<div class="rt-warn" id="rtWarn"></div>'+
@@ -1328,11 +1416,30 @@ $('#rtModal').innerHTML='<form class="dialog" id="rtf"><header><h3 id="rtTitle">
   '<div class="actions"><button type="button" class="danger" id="rtDelete">删除</button>'+
   '<button type="button" id="rtCancel">取消</button><button class="save-person" type="submit">保存</button></div></form>';
 
+if(!document.getElementById('caseModal')){
+  const cm=document.createElement('div');
+  cm.className='modal';cm.id='caseModal';cm.hidden=true;
+  document.body.appendChild(cm);
+}
+$('#caseModal').innerHTML='<form class="dialog" id="caseForm"><header><h3>作案时间</h3>'+
+  '<small>填剧本里给出的作案时间，动线上会画一条竖线，还能列出那一刻每个人在哪。</small></header>'+
+  '<label class="field" for="caseAt">时间<input id="caseAt" maxlength="5" placeholder="21:15"></label>'+
+  '<div class="rt-warn" id="caseError" role="alert"></div>'+
+  '<div class="actions"><button type="button" id="caseClear">清除</button>'+
+  '<button type="button" id="caseCancel">取消</button><button class="save-person" type="submit">保存</button></div></form>';
+
 ['rtPerson','rtStart','rtEnd'].forEach(id=>{
   $('#'+id).addEventListener('input',()=>rtWarn({person:$('#rtPerson').value,start:$('#rtStart').value,end:$('#rtEnd').value}));
   $('#'+id).addEventListener('change',()=>rtWarn({person:$('#rtPerson').value,start:$('#rtStart').value,end:$('#rtEnd').value}));
 });
-$('#rtCancel').onclick=()=>{$('#rtModal').hidden=true};
+$('#rtCancel').onclick=()=>{
+  if(routeEditing&&routeEditing.__draft){
+    data.routes=data.routes.filter(r=>r!==routeEditing);
+    routeEditing=null;
+    $('#rtModal').hidden=true;refreshFlow();return;
+  }
+  $('#rtModal').hidden=true;
+};
 $('#rtDelete').onclick=()=>{
   if(!routeEditing)return;
   data.routes=data.routes.filter(r=>r!==routeEditing);
@@ -1342,15 +1449,26 @@ $('#rtf').onsubmit=ev=>{
   ev.preventDefault();
   const person=$('#rtPerson').value,room=$('#rtRoom').value.trim();
   const a=rtMin($('#rtStart').value),b=rtMin($('#rtEnd').value);
-  if(!room){$('#rtError').textContent='请填写房间。';return}
+  if(!room){$('#rtError').textContent='请填写地点。';return}
   if(a==null||b==null){$('#rtError').textContent='时间要写成 20:45 这样。';return}
   if(b<=a){$('#rtError').textContent='结束时间要晚于开始时间。';return}
-  const v={person:person,room:room,start:rtClock(a),end:rtClock(b),src:$('#rtSrc').value,note:$('#rtNote').value.trim()};
+  const v={person:person,room:room,start:rtClock(a),end:rtClock(b),act:$('#rtAct').value.trim(),src:$('#rtSrc').value,note:$('#rtNote').value.trim()};
   rtRoomIndex(room);
-  if(routeEditing)Object.assign(routeEditing,v);
+  if(routeEditing){Object.assign(routeEditing,v);delete routeEditing.__draft}
   else data.routes.push(Object.assign({id:'rt-'+Math.random().toString(36).slice(2,8)},v));
   $('#rtModal').hidden=true;refreshFlow();toast(routeEditing?'动线已更新':'已记下这条动线');
 };
+
+$('#caseCancel').onclick=()=>{$('#caseModal').hidden=true};
+$('#caseClear').onclick=()=>{data.caseTime='';$('#caseModal').hidden=true;refreshFlow();toast('已清除作案时间')};
+$('#caseForm').onsubmit=ev=>{
+  ev.preventDefault();
+  const v=$('#caseAt').value.trim();
+  if(v&&rtMin(v)==null){$('#caseError').textContent='时间要写成 21:15 这样。';return}
+  data.caseTime=v?rtClock(rtMin(v)):'';
+  $('#caseModal').hidden=true;refreshFlow();toast(v?'作案时间设为 '+data.caseTime:'已清除作案时间');
+};
+
 function refreshFlow(){
   Array.from(wins).forEach(w=>{if(w.active==='time')renderTime(w)});
 }
