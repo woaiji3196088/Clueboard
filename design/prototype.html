@@ -899,120 +899,212 @@ entry=function(w,r){
 Array.from(wins).forEach(w=>{if(w.active==='clues'){filters(w);renderClues(w)}});
 </script><style>
 .tl{position:relative;padding-left:24px}
-.tl::before{content:'';position:absolute;left:6px;top:8px;bottom:8px;width:1px;background:#dcdfd0}
-.tl-group{margin:0 0 16px}
-.tl-head{position:relative;font-size:11px;letter-spacing:.05em;color:#7c8a70;margin:0 0 9px;font-weight:600}
-.tl-head::before{content:'';position:absolute;left:-23px;top:4px;width:8px;height:8px;border-radius:50%;background:#c2cfb2;border:1px solid #b2c1a0}
-.tl-head em{font-style:normal;font-weight:400;color:#a0ab94;margin-left:6px}
-.tl .card.event::before{content:'';position:absolute;left:-22px;top:16px;width:7px;height:7px;border-radius:50%;border:1.4px solid #b0bfa0;background:#f6f3e9;box-sizing:border-box}
+.tl::before{content:'';position:absolute;left:6px;top:10px;bottom:10px;width:1px;background:#dcdfd0}
+.tl-tools{display:flex;gap:8px;align-items:center;margin:0 0 14px}
+.tl-tools button{font-size:11.5px;padding:5px 10px;border-radius:16px;border:1px dashed #c3cfb5;background:none;color:#6c7e60}
+.tl-tools button:hover{background:#eef2e6}
+.tl-tools span{font-size:10.5px;color:#a3ae97}
+.tl-group{position:relative;margin:0 0 18px}
+.tl-head{position:relative;display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:11px;letter-spacing:.05em;color:#7c8a70;font-weight:600;min-height:18px}
+.tl-head::before{content:'';position:absolute;left:-22px;top:3px;width:8px;height:8px;border-radius:50%;background:#c2cfb2;border:1px solid #b2c1a0}
+.tl-head .n{font-weight:400;color:#a0ab94}
+.tl-head .manual{font-weight:400;font-size:10px;color:#a8905f;border:1px dashed #dcc79b;border-radius:4px;padding:0 5px}
+.tl-head .more{margin-left:auto;font-weight:400;font-size:13px;line-height:1;color:#b0b8a6;cursor:pointer;padding:2px 6px;border-radius:4px;letter-spacing:1px}
+.tl-head .more:hover{background:#eef2e6;color:#6c7e60}
+.tl-menu{position:absolute;right:0;top:20px;z-index:6;background:#fffef9;border:1px solid #d8dfcd;border-radius:8px;box-shadow:0 8px 22px #0000001a;padding:4px;display:flex;flex-direction:column;min-width:104px}
+.tl-menu button{border:0;background:none;font-size:11px;padding:6px 9px;text-align:left;border-radius:5px;color:#54634a}
+.tl-menu button:hover{background:#eef2e6}
+.card.event{position:relative}
+.tl .card.event::before{content:'';position:absolute;left:-22px;top:17px;width:7px;height:7px;border-radius:50%;border:1.4px solid #b0bfa0;background:#f6f3e9;box-sizing:border-box}
 .tl .card.event.script::before{background:#8fa87a;border-color:#8fa87a}
-.evt-top{display:flex;align-items:center;gap:7px;margin-bottom:3px}
+.evt-top{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:2px}
 .evt-top .when{font-size:11px;color:#8d9a83}
+.evt-top .warn{font-size:10px;color:#b0906a;background:#fbf5e6;border:1px dashed #e0d3b6;border-radius:4px;padding:0 5px}
 .evt-top .src{font-size:10px;padding:1px 6px;border-radius:4px;border:1px solid #dbe0d0;color:#8b957f}
-.evt-top .src.guess{border-style:dashed;color:#a4906f;border-color:#e0d3b6;background:#fbf5e6}
+.evt-top .src.oral,.evt-top .src.guess{border-style:dashed;color:#a4906f;border-color:#e0d3b6;background:#fbf5e6}
+.evt-top .from{font-size:10px;color:#b0b8a6}
 .evt-foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;align-items:center}
-.tl-gap{position:relative;font-size:10.5px;color:#a3ae97;margin:0 0 9px}
-.tl-gap::before{content:'';position:absolute;left:-20px;top:1px;width:1px;height:14px;border-left:1px dashed #cfd6c2}
+.card.event[draggable=true]{cursor:grab}
+.card.event.dragging{opacity:.45}
+.card.event.dropbefore{box-shadow:0 -2px 0 #8fa87a}
+.tl-empty{font-size:11.5px;color:#aeb8a4;margin:-4px 0 0}
 </style>
 <script>
-/* ===== 事件时间线：时间段分组 + 剧本/推测 ===== */
-const TL_PHASES=['背景','案发前','案发当晚','案发后'];
-function cnNum(s){
+/* ===== 事件年表：分区可选、粗解析、手动优先 ===== */
+let tlPhases=[{name:'案发前',manual:false},{name:'案发当日',manual:false},{name:'之后',manual:false}];
+const TL2_SRC=['剧本','口述','推测'];
+function tlCn(s){
   const m={'零':0,'一':1,'二':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'百':100};
   if(/^\d+$/.test(s))return +s;
-  if(s.indexOf('十')<0&&s.indexOf('百')<0)return s.split('').reduce((a,c)=>a*10+m[c],0)||0;
+  if(s.indexOf('十')<0&&s.indexOf('百')<0)return s.split('').reduce((a,c)=>a*10+(m[c]||0),0)||0;
   let total=0,cur=0;
-  for(const c of s){if(c==='百'){total+=(cur||1)*100;cur=0}else if(c==='十'){total+=(cur||1)*10;cur=0}else{cur=m[c]??0}}
+  for(const c of s){if(c==='百'){total+=(cur||1)*100;cur=0}else if(c==='十'){total+=(cur||1)*10;cur=0}else{cur=m[c]||0}}
   return total+cur;
 }
-function whenScore(s){
-  s=String(s||'');
-  let m=s.match(/(\d{1,2}):(\d{2})/);if(m)return 10000+(+m[1])*60+(+m[2]);
-  m=s.match(/(\d{4})\s*年/);if(m)return +m[1];
-  m=s.match(/([0-9零一二两三四五六七八九十百]+)\s*年(前|以前)/);if(m)return -cnNum(m[1]);
-  return 1e9;
+function tlParse(s){
+  s=String(s||'').trim();
+  let m=s.match(/(\d{1,2}):(\d{2})/);
+  if(m)return{v:1000000+(+m[1])*60+(+m[2]),kind:'clock',hint:'钟点 '+(+m[1])+':'+m[2]};
+  m=s.match(/(\d{4})\s*年/);
+  if(m)return{v:+m[1],kind:'year',hint:'按年份 '+m[1]};
+  m=s.match(/([0-9零一二两三四五六七八九十百]+)\s*年(前|以前)/);
+  if(m){const n=tlCn(m[1]);return{v:-n,kind:'rel',hint:'约 '+n+' 年前'};}
+  m=s.match(/(?:前)?\s*([0-9零一二两三四五六七八九十]+)\s*(天|周|个月|月)(前|以前)?/);
+  if(m&&/前/.test(s)){
+    const n=tlCn(m[1]),unit=m[2]==='天'?1:m[2]==='周'?7:30;
+    return{v:900000-n*unit,kind:'day',hint:'约 '+n+(m[2]==='个月'?'个月':m[2])+'前'};
+  }
+  return{v:Infinity,kind:'none',hint:''};
 }
-function whenYear(s){
-  s=String(s||'');
-  let m=s.match(/(\d{4})\s*年/);if(m)return +m[1];
-  m=s.match(/([0-9零一二两三四五六七八九十百]+)\s*年(前|以前)/);if(m)return -cnNum(m[1]);
-  return null;
-}
-function ensureTime(){
+function tlEnsure(){
   data.time.forEach((e,i)=>{
     if(!e.id)e.id='ev-'+(i+1);
     if(!e.src)e.src='剧本';
-    if(!e.phase)e.phase=derivesPhase(e.meta);
+    if(e.phase===undefined)e.phase='';
     e.people=e.people||[];e.clues=e.clues||[];
   });
 }
-function derivesPhase(when){
-  const s=String(when||'');
-  if(/(\d{2}|[零一二两三四五六七八九十])\s*年(前|以前)/.test(s)||/年前/.test(s))return '背景';
-  if(/^\d{1,2}:\d{2}$/.test(s))return '案发当晚';
-  return '案发当晚';
-}
-function clueTitle(id){const c=data.clues.find(x=>x.id===id);return c?c.title:''}
-function renderTime(w){
-  ensureTime();
-  const host=w.el.querySelector('.list');if(!host)return;
-  const q=String(w.query||'').toLowerCase();
-  if(w.filter==='案件动线'){
-    host.innerHTML='<div class="route-empty"><b>案件动线</b><p>这一页是"一天之内，谁在哪个房间"的平面动线图，和上面跨度几十年的时间线是两套东西，等时间线定稿后再设计。</p></div>';
-    return;
-  }
-  const rows=data.time.filter(e=>!q||JSON.stringify(e).toLowerCase().includes(q));
-  const phases=TL_PHASES.filter(p=>data.time.some(e=>e.phase===p));
-  data.time.forEach(e=>{if(phases.indexOf(e.phase)<0)phases.push(e.phase)});
-  let html='<div class="tl">';
-  phases.forEach(p=>{
-    const g=rows.filter(e=>e.phase===p);
-    if(!g.length)return;
-    g.sort((a,b)=>whenScore(a.meta)-whenScore(b.meta));
-    html+='<section class="tl-group"><h4 class="tl-head">'+safe(p)+'<em>'+g.length+' 条</em></h4>';
-    g.forEach((e,i)=>{
-      if(i>0){
-        const y1=whenYear(g[i-1].meta),y2=whenYear(e.meta);
-        if(y1!==null&&y2!==null){
-          const d=Math.abs(y2-y1);
-          if(d>=1)html+='<div class="tl-gap">⋯ 中间隔了 '+d+' 年 ⋯</div>';
-        }
-      }
-      html+=eventCard(e);
-    });
-    html+='</section>';
-  });
-  html+='</div>';
-  if(!rows.length)html='<p class="empty">没有符合条件的事件</p>';
-  host.innerHTML=html;
-  host.querySelectorAll('.card.event').forEach(el=>{
-    el.onclick=()=>openEvent(data.time.find(x=>x.id===el.dataset.id));
-  });
-}
-function eventCard(e){
+function tlCard(e){
   const names=(e.people||[]).map(id=>{const p=data.people.find(x=>x.id===id);return p?p.title:''}).filter(Boolean);
   const cn=(e.clues||[]).length;
-  return '<article class="card event '+(e.src==='推测'?'guess':'script')+'" data-id="'+safe(e.id)+'">'+
-    '<div class="evt-top"><span class="when">'+safe(e.meta||'时间待定')+'</span>'+
-      '<span class="src'+(e.src==='推测'?' guess':'')+'">'+safe(e.src||'剧本')+'</span></div>'+
+  const pr=tlParse(e.meta);
+  return '<article class="card event '+(e.src==='剧本'?'script':'oral')+'" data-id="'+safe(e.id)+'" draggable="true">'+
+    '<div class="evt-top"><span class="when">'+safe(e.meta||'时间未填')+'</span>'+
+      (pr.kind==='none'?'<span class="warn">没认出时间</span>':'')+
+      '<span class="src'+(e.src==='剧本'?'':' '+(e.src==='口述'?'oral':'guess'))+'">'+safe(e.src)+'</span>'+
+      (e.from?'<span class="from">'+safe(e.from)+'</span>':'')+'</div>'+
     '<b>'+safe(e.title)+'</b>'+
     (e.body?'<p>'+safe(e.body)+'</p>':'')+
     '<div class="evt-foot">'+names.map(t=>'<span class="tagx p">'+safe(t)+'</span>').join('')+
       (cn?'<span class="tagx">关联 '+cn+' 条线索</span>':'')+'</div></article>';
 }
+function tlSort(rows){
+  return rows.slice().sort((a,b)=>{
+    const pa=tlParse(a.meta).v,pb=tlParse(b.meta).v;
+    if(pa===pb)return (a.order||0)-(b.order||0);
+    return pa-pb;
+  });
+}
+function renderTime(w){
+  tlEnsure();
+  const host=w.el.querySelector('.list');if(!host)return;
+  const q=String(w.query||'').toLowerCase();
+  if(w.filter==='案件动线'){
+    host.innerHTML='<div class="route-empty"><b>案件动线</b><p>这一页记的是"案发那天，谁在哪个房间、几点去了哪"，按分钟走；上面的事件年表记的是跨度几十年的大事。两者分开，等年表定稿后再画动线。</p></div>';
+    return;
+  }
+  const rows=data.time.filter(e=>!q||JSON.stringify(e).toLowerCase().includes(q));
+  let html='<div class="tl-tools"><button type="button" id="tlAddPhase">＋ 时间段</button><span>拖动卡片可以手动排序</span></div>';
+  html+='<div class="tl">';
+  const groups=tlPhases.map(p=>({p,g:rows.filter(e=>e.phase===p.name)}));
+  const rest=rows.filter(e=>!tlPhases.some(p=>p.name===e.phase));
+  groups.push({p:{name:'未分时间段',manual:false},g:rest});
+  groups.forEach(({p,g})=>{
+    if(p.name==='未分时间段'&&!g.length)return;
+    const list=p.manual?g.slice().sort((a,b)=>(a.order||0)-(b.order||0)):tlSort(g);
+    html+='<section class="tl-group" data-phase="'+safe(p.name)+'"><h4 class="tl-head">'+safe(p.name)+
+      '<span class="n">'+g.length+' 条</span>'+
+      (p.manual?'<span class="manual">手动排序</span>':'')+
+      '<span class="more" data-menu="1" title="更多">···</span>'+
+      '</h4>';
+    if(!g.length)html+='<div class="tl-empty">还没有事件</div>';
+    html+=list.map(tlCard).join('');
+    html+='</section>';
+  });
+  html+='</div>';
+  if(!rows.length)html='<div class="tl-tools"><span>没有符合条件的事件</span></div>';
+  host.innerHTML=html;
+  const addPhase=host.querySelector('#tlAddPhase');
+  if(addPhase)addPhase.onclick=()=>openPhase();
+  host.querySelectorAll('.tl-head .more').forEach(el=>{
+    el.onclick=ev=>{
+      ev.stopPropagation();
+      const group=el.closest('.tl-group');
+      const existed=group.querySelector('.tl-menu');
+      host.querySelectorAll('.tl-menu').forEach(m=>m.remove());
+      if(existed)return;
+      const phase=group.dataset.phase;
+      const menu=document.createElement('div');menu.className='tl-menu';
+      menu.innerHTML='<button type="button" data-act="auto">按时间重排</button>'+
+        (phase==='未分时间段'?'':'<button type="button" data-act="del">移除分区</button>');
+      group.append(menu);
+      menu.querySelectorAll('button').forEach(b=>{
+        b.onclick=e2=>{
+          e2.stopPropagation();
+          if(b.dataset.act==='auto'){
+            const p=tlPhases.find(x=>x.name===phase);
+            if(p){p.manual=false}
+            menu.remove();refreshTime();toast('已按时间重新排列');
+          }else{
+            const n=data.time.filter(e=>e.phase===phase).length;
+            data.time.forEach(e=>{if(e.phase===phase)e.phase=''});
+            tlPhases=tlPhases.filter(x=>x.name!==phase);
+            menu.remove();refreshTime();
+            toast(n?'已移除分区，'+n+' 条移到未分时间段':'已移除分区');
+          }
+        };
+      });
+    };
+  });
+  host.querySelectorAll('.card.event').forEach(el=>{
+    el.onclick=()=>{
+      if(el.dataset.dragged==='1'){el.dataset.dragged='0';return}
+      openEvent(data.time.find(x=>x.id===el.dataset.id));
+    };
+    el.addEventListener('dragstart',()=>{tlDragId=el.dataset.id;el.classList.add('dragging')});
+    el.addEventListener('dragend',()=>{el.classList.remove('dragging');el.dataset.dragged='1';tlDragId=null;host.querySelectorAll('.dropbefore').forEach(x=>x.classList.remove('dropbefore'))});
+    el.addEventListener('dragover',ev=>{ev.preventDefault();el.classList.add('dropbefore')});
+    el.addEventListener('dragleave',()=>el.classList.remove('dropbefore'));
+    el.addEventListener('drop',ev=>{ev.preventDefault();el.classList.remove('dropbefore');tlDrop(el.dataset.id)});
+  });
+}
+let tlDragId=null;
+function tlDrop(targetId){
+  if(!tlDragId||tlDragId===targetId)return;
+  const src=data.time.find(e=>e.id===tlDragId),dst=data.time.find(e=>e.id===targetId);
+  if(!src||!dst||src.phase!==dst.phase)return;
+  const phase=dst.phase;
+  let p=tlPhases.find(x=>x.name===phase);
+  const list=p&&p.manual?data.time.filter(e=>e.phase===phase).slice().sort((a,b)=>(a.order||0)-(b.order||0)):tlSort(data.time.filter(e=>e.phase===phase));
+  const from=list.indexOf(src),to=list.indexOf(dst);
+  if(from<0||to<0)return;
+  list.splice(from,1);list.splice(to,0,src);
+  list.forEach((e,i)=>{e.order=i});
+  if(!p){p={name:phase,manual:true};tlPhases.push(p)}
+  p.manual=true;
+  refreshTime();toast('已记住这个手动顺序');
+}
 function refreshTime(){
   Array.from(wins).forEach(w=>{if(w.active==='time'&&w.el&&w.el.isConnected)renderTime(w)});
 }
+/* 新建时间段 */
+const pm=document.createElement('div');pm.className='modal';pm.id='phaseModal';pm.hidden=true;document.body.append(pm);
+pm.innerHTML='<form class="dialog clue-dialog" id="phaseForm"><header><h3>新建时间段</h3><small>只是分区标签，比如"上一辈""案发前一个月"。</small></header>'+
+  '<label class="field" for="phaseName">名称<input id="phaseName" maxlength="20" placeholder="例如：上一辈"></label>'+
+  '<div class="actions"><button type="button" id="phaseCancel">取消</button><button class="save-person" type="submit">添加</button></div></form>';
+function openPhase(){$('#phaseName').value='';$('#phaseModal').hidden=false;$('#phaseName').focus()}
+$('#phaseCancel').onclick=()=>{$('#phaseModal').hidden=true};
+$('#phaseForm').onsubmit=ev=>{
+  ev.preventDefault();
+  const n=$('#phaseName').value.trim();
+  if(!n)return;
+  if(!tlPhases.some(p=>p.name===n))tlPhases.push({name:n,manual:false});
+  $('#phaseModal').hidden=true;refreshTime();toast('已添加时间段「'+n+'」');
+};
 /* 事件表单 */
 const em=document.createElement('div');em.className='modal';em.id='eventModal';em.hidden=true;document.body.append(em);
 em.innerHTML='<form class="dialog clue-dialog" id="tf">'+
-  '<header><h3 id="tfTitle">新增事件</h3><small>标题必填；时间可以写"20:30"，也可以写"二十年前"。</small></header>'+
-  '<label class="field" for="tfName">标题 <span class="required">*</span><input id="tfName" maxlength="60" placeholder="例如：书房传来响声"></label>'+
+  '<header><h3 id="tfTitle">新增事件</h3><small>只记大事。时间写原文即可："2012年""十年前""案发当晚"。</small></header>'+
+  '<label class="field" for="tfName">标题 <span class="required">*</span><input id="tfName" maxlength="60" placeholder="例如：张家老宅被抵押"></label>'+
   '<div class="two-fields">'+
-    '<label class="field" for="tfPhase">时间段<input id="tfPhase" list="tfPhaseList" maxlength="20" placeholder="背景 / 案发当晚"><datalist id="tfPhaseList">'+TL_PHASES.map(t=>'<option>'+t+'</option>').join('')+'</datalist></label>'+
-    '<label class="field" for="tfWhen">时间<input id="tfWhen" maxlength="30" placeholder="20:30 或 二十年前"></label>'+
+    '<label class="field" for="tfPhase">时间段<input id="tfPhase" list="tfPhaseList" maxlength="20" placeholder="留空=未分时间段"><datalist id="tfPhaseList"></datalist></label>'+
+    '<label class="field" for="tfWhen">时间<input id="tfWhen" maxlength="30" placeholder="2012年 / 十年前"></label>'+
   '</div>'+
-  '<label class="field" for="tfSrc">时间来源<select id="tfSrc"><option>剧本</option><option>推测</option></select></label>'+
+  '<div class="hint" id="tfHint" style="font-size:10.5px;color:#a3ae97;margin:-6px 0 10px"></div>'+
+  '<div class="two-fields">'+
+    '<label class="field" for="tfSrc">时间来源<select id="tfSrc">'+TL2_SRC.map(s=>'<option>'+s+'</option>').join('')+'</select></label>'+
+    '<label class="field" for="tfFrom">出处<input id="tfFrom" maxlength="30" placeholder="第 3 页 / 张三说的"></label>'+
+  '</div>'+
   '<label class="field">涉及人物<div class="chipsel" id="tfPeople"></div></label>'+
   '<label class="field">关联线索<div class="chipsel" id="tfClues"></div></label>'+
   '<label class="field" for="tfBody">内容<textarea id="tfBody" placeholder="发生了什么，你怎么看"></textarea></label>'+
@@ -1021,20 +1113,28 @@ em.innerHTML='<form class="dialog clue-dialog" id="tf">'+
 '</form>';
 let eventEditing=null;
 function openEvent(e){
-  ensureTime();ensureClues();
+  tlEnsure();ensureClues();
   eventEditing=e||null;
   $('#tfTitle').textContent=e?'编辑事件':'新增事件';
   $('#tfName').value=e?e.title:'';
-  $('#tfPhase').value=e?e.phase:'案发当晚';
+  $('#tfPhaseList').innerHTML=tlPhases.map(p=>'<option>'+safe(p.name)+'</option>').join('');
+  $('#tfPhase').value=e?(e.phase||''):'';
   $('#tfWhen').value=e?(e.meta||''):'';
   $('#tfSrc').value=e?(e.src||'剧本'):'剧本';
+  $('#tfFrom').value=e?(e.from||''):'';
   $('#tfBody').value=e?(e.body||''):'';
   $('#tfError').textContent='';
+  const pr=tlParse($('#tfWhen').value);
+  $('#tfHint').textContent=pr.hint?'识别为 '+pr.hint:'没认出时间，会排在段末';
   $('#tfDelete').hidden=!e;
   chipSel($('#tfPeople'),data.people.map(p=>({id:p.id,label:p.title})),e?(e.people||[]):[]);
   chipSel($('#tfClues'),data.clues.map(c=>({id:c.id,label:c.title})),e?(e.clues||[]):[]);
   $('#eventModal').hidden=false;$('#tfName').focus();
 }
+$('#tfWhen').oninput=()=>{
+  const pr=tlParse($('#tfWhen').value);
+  $('#tfHint').textContent=pr.hint?'识别为 '+pr.hint:'没认出时间，会排在段末';
+};
 $('#tfCancel').onclick=()=>{$('#eventModal').hidden=true};
 $('#tfDelete').onclick=()=>{
   if(!eventEditing)return;
@@ -1046,40 +1146,48 @@ $('#tf').onsubmit=ev=>{
   const name=$('#tfName').value.trim();
   if(!name){$('#tfError').textContent='请填写标题。';return}
   const picked=id=>Array.from(document.querySelectorAll(id+' button.on')).map(b=>b.dataset.k);
-  const v={title:name,phase:$('#tfPhase').value.trim()||'案发当晚',meta:$('#tfWhen').value.trim(),
-    src:$('#tfSrc').value,body:$('#tfBody').value.trim(),
+  const phase=$('#tfPhase').value.trim();
+  if(phase&&!tlPhases.some(p=>p.name===phase))tlPhases.push({name:phase,manual:false});
+  const v={title:name,phase:phase,meta:$('#tfWhen').value.trim(),src:$('#tfSrc').value,
+    from:$('#tfFrom').value.trim(),body:$('#tfBody').value.trim(),
     people:picked('#tfPeople'),clues:picked('#tfClues')};
   if(eventEditing)Object.assign(eventEditing,v);
-  else data.time.push(Object.assign({id:'ev-'+Math.random().toString(36).slice(2,8)},v));
+  else data.time.push(Object.assign({id:'ev-'+Math.random().toString(36).slice(2,8),order:data.time.length},v));
   $('#eventModal').hidden=true;refreshTime();toast(eventEditing?'事件已更新':'已新增事件');
 };
-const baseList4=list;
+const baseList5=list;
 list=function(w){
   if(w.active==='time'&&w.el){renderTime(w);return}
-  baseList4(w);
+  baseList5(w);
 };
-const baseEntry3=entry;
+const baseEntry4=entry;
 entry=function(w,r){
   if(w.active==='time'){openEvent(r||null);return}
-  baseEntry3(w,r);
+  baseEntry4(w,r);
 };
-/* 示范：补几条跨年份的事件 */
-(function seedTime(){
-  const has=data.time.some(e=>e.phase==='背景');
-  if(has)return;
-  const z=data.people.find(p=>p.title==='张三'),l=data.people.find(p=>p.title==='李四');
-  data.time.unshift({id:'ev-bg1',title:'张家老宅被抵押',phase:'背景',meta:'二十年前',src:'剧本',body:'生意失败后，老宅抵给了债主，张三一家搬离。',people:z?[z.id]:[],clues:[]});
-  data.time.unshift({id:'ev-bg2',title:'李四父亲失踪',phase:'背景',meta:'十五年前',src:'推测',body:'档案里只写"离家未归"，没有结案记录。',people:l?[l.id]:[],clues:[]});
-  data.time.push({id:'ev-p1',title:'收到匿名信',phase:'案发前',meta:'案发前一周',src:'剧本',body:'信里只有一句"别去书房"。',people:z?[z.id]:[],clues:[]});
-})();
-/* 时间线视图切换：事件时间线 / 案件动线 */
-const baseFilters4=filters;
+const baseFilters5=filters;
 filters=function(w){
-  if(w.active!=='time'){baseFilters4(w);return}
+  if(w.active!=='time'){baseFilters5(w);return}
   const box=w.el.querySelector('.chips');
   const opts=['事件时间线','案件动线'];
   const cur=w.filter==='案件动线'?'案件动线':'事件时间线';
   box.innerHTML=opts.map(s=>'<button class="'+(cur===s?'on':'')+'">'+s+'</button>').join('');
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>{w.filter=b.textContent;filters(w);list(w)});
-};Array.from(wins).forEach(w=>{if(w.active==='time')renderTime(w)});
-</script></body></html>
+};
+/* 示例数据：只放大事 */
+(function seedTime2(){
+  if(window.__tlSeeded2)return;
+  window.__tlSeeded2=true;
+  const p=n=>{const x=data.people.find(y=>y.title===n);return x?x.id:''};
+  data.time=[
+    {id:'ev-a',title:'张家老宅被抵押',phase:'案发前',meta:'二十年前',src:'剧本',from:'第 2 页',body:'生意失败，老宅抵给债主，张家搬离祖宅。',people:[p('张三')].filter(Boolean),clues:[]},
+    {id:'ev-b',title:'李四父亲失踪',phase:'案发前',meta:'十五年前',src:'口述',from:'李四说',body:'档案只写"离家未归"，没有结案记录。',people:[p('李四')].filter(Boolean),clues:[]},
+    {id:'ev-c',title:'王五入股张家铺子',phase:'案发前',meta:'2015年',src:'剧本',from:'第 5 页',body:'王五出钱，张三出名，铺子挂在王五名下。',people:[p('王五'),p('张三')].filter(Boolean),clues:[]},
+    {id:'ev-d',title:'收到匿名信',phase:'案发前',meta:'案发前一周',src:'剧本',from:'第 8 页',body:'信里只有一句"别去书房"。',people:[p('张三')].filter(Boolean),clues:[]},
+    {id:'ev-e',title:'书房起火，李四身亡',phase:'案发当日',meta:'案发当晚',src:'剧本',from:'第 9 页',body:'火从书房烧起，李四倒在窗边。',people:[p('李四')].filter(Boolean),clues:[]}
+  ];
+})();
+Array.from(wins).forEach(w=>{if(w.active==='time')renderTime(w)});
+</script>
+</body>
+</html>
