@@ -67,7 +67,9 @@ body.inspect-mode,body.inspect-mode *{cursor:crosshair!important}#inspectToggle[
 .event-check:has(input:checked){background:#eef3e6;border-color:#c3d3b2}
 .event-check input:focus-visible~.tick{box-shadow:0 0 0 3px rgba(125,156,106,.35)}
 .pick-count{margin-left:7px;font-size:11px;font-weight:400;color:#7b8a6c}
-.pick-hint{font-size:11px;color:#8b9781;margin:2px 0 6px;line-height:1.5}.person-fields .event-check input[type=checkbox]{accent-color:#658455}.person-fields .event-check small{display:block;margin-top:3px}.person-fields .empty{font-size:11px;color:#929c86;line-height:1.7}.person-dialog .actions{padding:13px 22px;border-top:1px solid #dcded1;margin:0;flex-shrink:0}.person-dialog .save-person{background:#5a7950;color:white;border-color:#5a7950}.person-summary{font-size:11px;color:#859478;margin-top:7px}.person-fields .error{font-size:11px;color:#ae6556;min-height:15px;margin-top:8px}
+.pick-hint{font-size:11px;color:#8b9781;margin:2px 0 6px;line-height:1.5}
+.pick-label{display:flex;align-items:baseline;font-size:12px;color:#55634a;margin:8px 0 2px}
+.pick-list{max-height:112px;overflow:auto;padding-right:2px}.person-fields .event-check input[type=checkbox]{accent-color:#658455}.person-fields .event-check small{display:block;margin-top:3px}.person-fields .empty{font-size:11px;color:#929c86;line-height:1.7}.person-dialog .actions{padding:13px 22px;border-top:1px solid #dcded1;margin:0;flex-shrink:0}.person-dialog .save-person{background:#5a7950;color:white;border-color:#5a7950}.person-summary{font-size:11px;color:#859478;margin-top:7px}.person-fields .error{font-size:11px;color:#ae6556;min-height:15px;margin-top:8px}
 </style>
 <div class="modal" id="personModal" hidden><form class="dialog person-dialog" id="personForm"><header><h3 id="personHeading">新增人物</h3><small>只填姓名即可保存，其他信息可以随时补充。</small></header><div class="person-fields"><section><h4>基本信息</h4><div class="two-fields"><label class="field" for="personName">姓名 <span class="required">*</span><input id="personName" placeholder="人物姓名" required maxlength="80"></label><label class="field" for="personAge">年龄<input id="personAge" placeholder="可留空" maxlength="30"></label></div><label class="field" for="personIdentity">身份<input id="personIdentity" placeholder="例如：医生、庄园主人、真实身份……"></label><label class="field" for="personSkills">技能<textarea id="personSkills" placeholder="擅长什么，或有什么特殊能力"></textarea></label><label class="field" for="personTraits">性格<textarea id="personTraits" placeholder="例如：谨慎、冲动、表面温和……"></textarea></label></section><section><h4>人物关系</h4><div id="personRelations"></div><button class="subtle" id="addPersonRelation" type="button">＋ 添加关系</button><div class="empty">选择另一位人物，填写两人的关系；可添加多条。</div></section><section><h4>相关事件</h4><div id="personEvents"></div><div class="empty">勾选时间线中的事件，保存后会同步显示关联人物。</div></section><div class="error" id="personError" role="alert"></div></div><div class="actions"><button type="button" id="cancelPerson">取消</button><button class="save-person" type="submit">保存人物</button></div></form></div>
 <script>
@@ -831,6 +833,8 @@ function refreshClues(){
 const cm=document.createElement('div');cm.className='modal';cm.id='clueModal';cm.hidden=true;document.body.append(cm);
 cm.innerHTML='<form class="dialog clue-dialog" id="cf">'+
   '<header><h3 id="cfTitle">新增线索</h3><small>标题必填，其余可以之后补充。</small></header>'+
+  '<div class="person-fields">'+
+  '<section><h4>基本信息</h4>'+
   '<label class="field" for="cfName">标题 <span class="required">*</span><input id="cfName" maxlength="60" placeholder="例如：停在 21:15 的钟"></label>'+
   '<div class="two-fields">'+
     '<label class="field" for="cfStatus">状态<select id="cfStatus">'+CLUE_STATUS.map(s=>'<option>'+s+'</option>').join('')+'</select></label>'+
@@ -840,13 +844,32 @@ cm.innerHTML='<form class="dialog clue-dialog" id="cf">'+
     '<label class="field" for="cfAct">幕 / 轮次<input id="cfAct" list="cfActList" maxlength="20" placeholder="第一幕"><datalist id="cfActList">'+CLUE_ACTS.map(t=>'<option>'+t+'</option>').join('')+'</datalist></label>'+
     '<label class="field" for="cfSrc">来源<input id="cfSrc" maxlength="60" placeholder="书房搜证、张三证词…"></label>'+
   '</div>'+
-  '<label class="field">涉及人物<div class="chipsel" id="cfPeople"></div></label>'+
-  '<label class="field">相关事件<div class="chipsel" id="cfEvents"></div></label>'+
-  '<label class="field" for="cfBody">内容<textarea id="cfBody" placeholder="这条线索说明了什么，你的判断是什么"></textarea></label>'+
+  '</section>'+
+  '<section><h4>案情关联</h4>'+
+    '<div class="pick-hint">勾上的人物和事件会跟着这条线索一起显示，方便回看。</div>'+
+    '<div class="pick-label">涉及人物<span class="pick-count" id="cfPeopleCount"></span></div>'+
+    '<div class="pick-list" id="cfPeople"></div>'+
+    '<div class="pick-label">相关事件<span class="pick-count" id="cfEventsCount"></span></div>'+
+    '<div class="pick-list" id="cfEvents"></div>'+
+  '</section>'+
+  '<section><h4>内容</h4>'+
+    '<label class="field" for="cfBody"><textarea id="cfBody" rows="3" placeholder="这条线索说明了什么，你的判断是什么"></textarea></label>'+
+  '</section>'+
   '<div class="error" id="cfError" role="alert"></div>'+
+  '</div>'+
   '<div class="actions"><button type="button" class="danger" id="cfDelete">删除线索</button><button type="button" id="cfCancel">取消</button><button class="save-person" type="submit">保存</button></div>'+
 '</form>';
 let clueEditing=null;
+function pickRows(box,items,selected){
+  box.innerHTML=items.length?items.map(it=>'<label class="event-check"><input type="checkbox" data-k="'+safe(it.id)+'" '+(selected.indexOf(it.id)>=0?'checked':'')+'><i class="tick"></i><span>'+safe(it.label)+(it.sub?'<small>'+safe(it.sub)+'</small>':'')+'</span></label>').join(''):'<p class="empty">暂无</p>';
+}
+function syncPickCount(boxId,countId){
+  const box=document.getElementById(boxId),c=document.getElementById(countId);
+  if(!box||!c)return;
+  const n=box.querySelectorAll('input:checked').length;
+  c.textContent=n?('已选 '+n):'';
+}
+function tickCounts(){syncPickCount('cfPeople','cfPeopleCount');syncPickCount('cfEvents','cfEventsCount')}
 function chipSel(box,items,selected,key){
   box.innerHTML=items.map(it=>'<button type="button" data-k="'+safe(it.id)+'" class="'+(selected.includes(it.id)?'on':'')+'">'+safe(it.label)+'</button>').join('')||'<span class="empty">暂无</span>';
   box.querySelectorAll('button').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
@@ -863,11 +886,13 @@ function openClue(c){
   $('#cfBody').value=c?(c.body||''):'';
   $('#cfError').textContent='';
   $('#cfDelete').hidden=!c;
-  chipSel($('#cfPeople'),data.people.map(p=>({id:p.id,label:p.title})),c?(c.people||[]):[]);
-  chipSel($('#cfEvents'),data.time.map((t,i)=>({id:'e'+i,label:t.title+' · '+(t.meta||'时间未知')})),c?(c.events||[]):[]);
+  pickRows($('#cfPeople'),data.people.map(p=>({id:p.id,label:p.title,sub:p.identity||''})),c?(c.people||[]):[]);
+  pickRows($('#cfEvents'),data.time.map(t=>({id:t.id,label:t.title,sub:t.meta||'时间未知'})),c?(c.events||[]):[]);
+  tickCounts();
   $('#clueModal').hidden=false;
   $('#cfName').focus();
 }
+$('#clueModal').addEventListener('change',ev=>{if(ev.target.closest('#cfPeople,#cfEvents'))tickCounts()});
 $('#cfCancel').onclick=()=>{$('#clueModal').hidden=true};
 $('#cfDelete').onclick=()=>{
   if(!clueEditing)return;
@@ -878,7 +903,8 @@ $('#cf').onsubmit=ev=>{
   ev.preventDefault();
   const name=$('#cfName').value.trim();
   if(!name){$('#cfError').textContent='请填写标题。';return}
-  const picked=id=>Array.from(document.querySelectorAll(id+' button.on')).map(b=>b.dataset.k);
+  const picked=id=>Array.from(document.querySelectorAll(id+' input:checked')).map(c=>c.dataset.k);
+  const pickedChip=id=>Array.from(document.querySelectorAll(id+' button.on')).map(b=>b.dataset.k);
   const v={
     title:name,status:$('#cfStatus').value,type:$('#cfType').value.trim(),
     act:$('#cfAct').value.trim()||'第一幕',src:$('#cfSrc').value.trim(),
@@ -2266,5 +2292,6 @@ Array.from(wins).forEach(w=>{if(w.active==='time')renderTime(w)});
 })();
 </script>
 
+<style>.dialog.person-dialog,.dialog.clue-dialog{max-height:calc(100vh - 28px);display:flex;flex-direction:column}.dialog.person-dialog .person-fields,.dialog.clue-dialog .person-fields{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:16px}.dialog.person-dialog header,.dialog.clue-dialog header,.dialog.person-dialog .actions,.dialog.clue-dialog .actions{flex:0 0 auto}</style>
 </body>
 </html>
