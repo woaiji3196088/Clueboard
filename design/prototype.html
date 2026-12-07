@@ -69,7 +69,11 @@ body.inspect-mode,body.inspect-mode *{cursor:crosshair!important}#inspectToggle[
 .pick-count{margin-left:7px;font-size:11px;font-weight:400;color:#7b8a6c}
 .pick-hint{font-size:11px;color:#8b9781;margin:2px 0 6px;line-height:1.5}
 .pick-label{display:flex;align-items:baseline;font-size:12px;color:#55634a;margin:8px 0 2px}
-.chipsel{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 4px}.person-fields .event-check input[type=checkbox]{accent-color:#658455}.person-fields .event-check small{display:block;margin-top:3px}.person-fields .empty{font-size:11px;color:#929c86;line-height:1.7}.person-dialog .actions{padding:13px 22px;border-top:1px solid #dcded1;margin:0;flex-shrink:0}.person-dialog .save-person{background:#5a7950;color:white;border-color:#5a7950}.person-summary{font-size:11px;color:#859478;margin-top:7px}.person-fields .error{font-size:11px;color:#ae6556;min-height:15px;margin-top:8px}
+.chipsel{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 4px}
+.clue-link{display:flex;align-items:center;gap:7px;width:100%;text-align:left;background:#fffef9;border:1px solid #dce1d2;border-radius:7px;padding:7px 9px;margin:5px 0;font-size:12px;color:#38452f;cursor:pointer}
+.clue-link:hover{border-color:#b9c9a8;background:#f8faf2}
+.clue-link b{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clue-link .pill{font-size:10px;padding:1px 6px;border-radius:9px;font-style:normal;flex:0 0 auto}.person-fields .event-check input[type=checkbox]{accent-color:#658455}.person-fields .event-check small{display:block;margin-top:3px}.person-fields .empty{font-size:11px;color:#929c86;line-height:1.7}.person-dialog .actions{padding:13px 22px;border-top:1px solid #dcded1;margin:0;flex-shrink:0}.person-dialog .save-person{background:#5a7950;color:white;border-color:#5a7950}.person-summary{font-size:11px;color:#859478;margin-top:7px}.person-fields .error{font-size:11px;color:#ae6556;min-height:15px;margin-top:8px}
 </style>
 <div class="modal" id="personModal" hidden><form class="dialog person-dialog" id="personForm"><header><h3 id="personHeading">新增人物</h3><small>只填姓名即可保存，其他信息可以随时补充。</small></header><div class="person-fields"><section><h4>基本信息</h4><div class="two-fields"><label class="field" for="personName">姓名 <span class="required">*</span><input id="personName" placeholder="人物姓名" required maxlength="80"></label><label class="field" for="personAge">年龄<input id="personAge" placeholder="可留空" maxlength="30"></label></div><label class="field" for="personIdentity">身份<input id="personIdentity" placeholder="例如：医生、庄园主人、真实身份……"></label><label class="field" for="personSkills">技能<textarea id="personSkills" placeholder="擅长什么，或有什么特殊能力"></textarea></label><label class="field" for="personTraits">性格<textarea id="personTraits" placeholder="例如：谨慎、冲动、表面温和……"></textarea></label></section><section><h4>人物关系</h4><div id="personRelations"></div><button class="subtle" id="addPersonRelation" type="button">＋ 添加关系</button><div class="empty">选择另一位人物，填写两人的关系；可添加多条。</div></section><section><h4>相关事件</h4><div id="personEvents"></div><div class="empty">勾选时间线中的事件，保存后会同步显示关联人物。</div></section><div class="error" id="personError" role="alert"></div></div><div class="actions"><button type="button" id="cancelPerson">取消</button><button class="save-person" type="submit">保存人物</button></div></form></div>
 <script>
@@ -98,6 +102,8 @@ wins.forEach(w=>list(w));
 .gnode.m rect{fill:#dbe6d0;stroke:#82a06f}
 .gnode.f rect{fill:#f6e1d9;stroke:#c68f7a}
 .gnode text{pointer-events:none}
+.gnode .clue-badge circle{fill:#7d9c6a}
+.gnode .clue-badge text{fill:#fff;font-size:8.5px;text-anchor:middle;font-weight:600}
 .gnode .gn{font-size:12px;font-weight:600;fill:#394833}
 .gnode .gs{font-size:9.5px;fill:#7b8a70}
 .gnode:hover rect{stroke-width:1.8}
@@ -355,16 +361,25 @@ function paintEdges(w){
   eg.innerHTML=soft.join('')+kin.join('')+main.join('');
   lg.innerHTML=labels.join('');
   if(w.gv.root)applyDim(w);
-}function paintNodes(w){
+}function cluesOfPerson(pid){
+  const list=(data.clues||[]).filter(c=>(c.people||[]).includes(pid));
+  const rank={'待验证':0,'已确认':1,'已排除':2};
+  return list.sort((a,b)=>(rank[a.status]||0)-(rank[b.status]||0));
+}
+function paintNodes(w){
   const ng=w.gv.eng;if(!ng)return;
+  if(typeof ensureClues==='function')ensureClues();
   ng.innerHTML=data.people.map(p=>{
     const kind=p.gender==='男'?'m':p.gender==='女'?'f':'u';
     const sub=[p.age?p.age+'岁':'',p.identity||''].filter(Boolean).join(' · ');
+    const cn=cluesOfPerson(p.id).length;
     return '<g class="gnode '+kind+(w.filter!=='全部'&&p.tag!==w.filter?' dim':'')+'" data-id="'+safe(p.id)+'" transform="translate('+p._x+','+p._y+')">'+
-      '<title>'+safe(p.title)+(sub?' · '+safe(sub):'')+'</title>'+
+      '<title>'+safe(p.title)+(sub?' · '+safe(sub):'')+(cn?' · 线索 '+cn+' 条':'')+'</title>'+
       '<rect width="'+CW+'" height="'+CH+'" rx="9"/>'+
       '<text class="gn" x="11" y="21">'+safe(clip(p.title,7))+'</text>'+
-      (sub?'<text class="gs" x="11" y="37">'+safe(clip(sub,10))+'</text>':'')+'</g>';
+      (sub?'<text class="gs" x="11" y="37">'+safe(clip(sub,10))+'</text>':'')+
+      (cn?'<g class="clue-badge"><circle cx="'+(CW-9)+'" cy="9" r="7"/><text x="'+(CW-9)+'" y="12.5">'+cn+'</text></g>':'')+
+      '</g>';
   }).join('');
 }
 function bbox(){
@@ -464,9 +479,9 @@ function bindGraph(w){
       node=data.people.find(p=>p.id===g.dataset.id);if(!node)return;
       moved=false;startX=e.clientX;startY=e.clientY;
       ox=(e.clientX-r.left-gv.tx)/gv.s-node._x;oy=(e.clientY-r.top-gv.ty)/gv.s-node._y;
-      g.setPointerCapture(e.pointerId);
+      try{g.setPointerCapture(e.pointerId)}catch(err){}
     }else{
-      pan={x:e.clientX,y:e.clientY,tx:gv.tx,ty:gv.ty};svg.setPointerCapture(e.pointerId);
+      pan={x:e.clientX,y:e.clientY,tx:gv.tx,ty:gv.ty};try{svg.setPointerCapture(e.pointerId)}catch(err){}
     }
   });
   svg.addEventListener('pointermove',e=>{
@@ -519,6 +534,7 @@ $('#personModal').innerHTML='<form class="dialog person-dialog" id="pf"><header>
   '<label class="field" for="pfTraits">性格<textarea id="pfTraits" placeholder="谨慎、冲动、表面温和…"></textarea></label></section>'+
   '<section><h4>人物关系</h4><div id="pfRelations"></div><button class="subtle" id="pfAddRel" type="button">＋ 添加关系</button>'+
   '<div class="empty">选好关系后，标签会按两人的性别和年龄自动生成；信息不足时才需要确认。</div></section>'+
+  '<section><h4>相关线索<span class="pick-count" id="pfClueCount"></span></h4><div class="empty" id="pfClueHint">在「线索整理」里把人物勾进线索，这里会自动列出来。</div><div id="pfClues"></div></section>'+
   '<section><h4>相关事件<span class="pick-count" id="pfEvCount"></span></h4><div class="chipsel" id="pfEvents"></div></section>'+
   '<div class="error" id="pfError" role="alert"></div></div>'+
   '<div class="actions"><button type="button" class="danger" id="pfDelete">删除人物</button><button type="button" id="pfCancel">取消</button><button class="save-person" type="submit">保存</button></div></form>';
@@ -613,6 +629,18 @@ function relRow(edge){
   $('#pfAddRel').disabled=data.people.filter(p=>!r||p.id!==r.id).length===0;
   $('#pfDelete').hidden=!r;
   chipSel($('#pfEvents'),data.time.map(e=>({id:e.id,label:e.title,sub:e.meta||'时间未知'})),(r&&r.id?data.time.filter(e=>e.people&&e.people.includes(r.id)).map(e=>e.id):[]));
+  const cl=r&&r.id?cluesOfPerson(r.id):[];
+  $('#pfClues').innerHTML=cl.length?cl.map(c=>'<button type="button" class="clue-link" data-clue="'+safe(c.id)+'"><i class="pill '+(c.status==='已确认'?'ok':c.status==='已排除'?'no':'wait')+'">'+safe(c.status)+'</i><b>'+safe(c.title)+'</b></button>').join(''):'';
+  $('#pfClueHint').hidden=!!cl.length;
+  $('#pfClueCount').textContent=cl.length?('共 '+cl.length+' 条'):'';
+  $('#pfClues').querySelectorAll('.clue-link').forEach(b=>b.onclick=()=>{
+    const c=(data.clues||[]).find(x=>x.id===b.dataset.clue);
+    if(!c)return;
+    const host=Array.from(wins).find(x=>x.active==='clues')||wins.values().next().value;
+    host.filter='全部';host.active='clues';host.el.hidden=false;
+    renderClues(host);refreshAll();
+    openClue(c);
+  });
   $('#pfError').textContent='';$('#personModal').hidden=false;
   const syncCount=()=>{const c=$('#pfEvCount');if(!c)return;const n=document.querySelectorAll('#pfEvents button.on').length;c.textContent=n?('已选 '+n):''};
   syncCount();
@@ -786,6 +814,15 @@ function ensureClues(){
     delete c.tag;delete c.meta;
     c.act=c.act||'第一幕';c.people=c.people||[];c.events=c.events||[];
   });
+  if(!data.clues.some(c=>c.people.length)){
+    const byTitle=t=>data.people.find(p=>p.title===t);
+    const link=(title,names,events)=>{const c=data.clues.find(x=>x.title===title);if(!c)return;
+      c.people=names.map(byTitle).filter(Boolean).map(p=>p.id);
+      c.events=(events||[]).map(t=>{const e=data.time.find(x=>x.title===t);return e?e.id:''}).filter(Boolean)};
+    link('停在 21:15 的钟',['张三','王五'],['书房传来响声']);
+    link('没有署名的信',['张三','王五'],['信件交接']);
+    link('地下室钥匙',['王五'],[]);
+  }
 }
 function clueStatCls(s){return s==='已确认'?'ok':s==='已排除'?'no':'wait'}
 function clueCard(c){
@@ -2291,5 +2328,6 @@ Array.from(wins).forEach(w=>{if(w.active==='time')renderTime(w)});
 </script>
 
 <style>.dialog.person-dialog,.dialog.clue-dialog{max-height:calc(100vh - 28px);display:flex;flex-direction:column}.dialog.person-dialog .person-fields,.dialog.clue-dialog .person-fields{flex:1 1 auto;min-height:0;overflow:auto;padding-bottom:16px}.dialog.person-dialog header,.dialog.clue-dialog header,.dialog.person-dialog .actions,.dialog.clue-dialog .actions{flex:0 0 auto}</style>
+<script>try{ensureClues();refreshAll()}catch(e){}</script>
 </body>
 </html>
