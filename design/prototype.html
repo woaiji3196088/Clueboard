@@ -1017,12 +1017,15 @@ Array.from(wins).forEach(w=>{if(w.active==='clues'){filters(w);renderClues(w)}})
 .rt-alibi{margin:8px 0 0;font-size:10.5px;line-height:1.6;color:#6f7d64}
 .rt-alibi b{color:#b4685a;font-weight:600;margin-right:2px}
 .rt-block.sel{outline:2px solid #7d9c6a;outline-offset:1px;box-shadow:0 0 0 3px rgba(125,156,106,.18)}
+.rt-block .ev-dot{position:absolute;right:-2px;top:-2px;width:5px;height:5px;border-radius:50%;background:#7d9c6a;box-shadow:0 0 0 1px #fffef9}
 .rt-block .rz{display:none;position:absolute;top:50%;margin-top:-8px;width:6px;height:16px;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(90,100,80,.38);cursor:ew-resize;z-index:6}
 .rt-block.sel .rz{display:block}
 .rt-block.sel .rz.l{left:-3px}
 .rt-block.sel .rz.r{right:-3px}
 .rt-block.sel .rz:hover{background:#f4f7ec;box-shadow:0 0 0 1px #7d9c6a}
 .rt-marquee{position:absolute;border:1px solid rgba(125,156,106,.85);background:rgba(125,156,106,.10);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45);pointer-events:none;z-index:7}
+.rt-lane.lane-drop .rt-track{box-shadow:inset 0 0 0 1.5px #7d9c6a;border-radius:5px}
+.rt-lane.lane-drop .rt-name{color:#54703f}
 .rt-marqueeing,.rt-marqueeing *{user-select:none!important;-webkit-user-select:none!important;cursor:crosshair!important}
 .rt-block.dragging{opacity:.85;z-index:5}
 .rt-ghost{position:absolute;top:2px;bottom:2px;border-radius:4px;background:#c9d3ba;border:1px dashed #7d9c6a;pointer-events:none}
@@ -1075,7 +1078,9 @@ function tlCard(e){
     '<b>'+safe(e.title)+'</b>'+
     (e.body?'<p>'+safe(e.body)+'</p>':'')+
     '<div class="evt-foot">'+names.map(t=>'<span class="tagx p">'+safe(t)+'</span>').join('')+
-      (cn?'<span class="tagx">关联 '+cn+' 条线索</span>':'')+'</div></article>';
+      (cn?'<span class="tagx">关联 '+cn+' 条线索</span>':'')+
+      (function(){const n=(data.routes||[]).filter(r=>r.ev===e.id).length;return n?'<span class="tagx">⌁ '+n+' 段动线</span>':''})()+
+      '</div></article>';
 }
 function tlSort(rows){
   return rows.slice().sort((a,b)=>{
@@ -1191,8 +1196,11 @@ function rtBlock(r,span,mode,rows,row,rowCount){
   const label=px>=108&&act?(primary+' · '+act):(px>=32?primary:'');
   const bad=rtOverlap(r,rows)?' warn':'';
   const top=2+row*19;
-  const tip=primary+' '+r.start+'–'+r.end+(act?' · '+act:'')+(r.note?' · '+r.note:'');
+  const evRow=r.ev?data.time.find(t=>t.id===r.ev):null;
+  const tip=primary+' '+r.start+'–'+r.end+(act?' · '+act:'')+(r.note?' · '+r.note:'')+
+    (evRow?' · 事件：'+evRow.title:'');
   return '<div class="rt-block'+bad+'" data-rt="'+r.id+'" style="left:'+left.toFixed(2)+'%;width:'+width.toFixed(2)+'%;top:'+top+'px;height:15px;background:'+(r.room?rtColor(r.room):'#c9c6bd')+'" title="'+safe(tip)+'">'+(label?'<span>'+safe(label)+'</span>':'')+
+    (evRow?'<i class="ev-dot"></i>':'')+
     '<i class="rz l" data-rz="l"></i><i class="rz r" data-rz="r"></i></div>';
 }
 
@@ -1408,6 +1416,7 @@ function bindFlow(w){
     el.addEventListener('pointerdown',ev=>{
       if(ev.button!==0)return;
       if(ev.target.closest('.rz'))return;
+      const mode=w.rtMode||'person';
       const id=el.dataset.rt;
       const r=data.routes.find(x=>x.id===id);
       if(!r)return;
@@ -1419,8 +1428,10 @@ function bindFlow(w){
       const total=span.hi-span.lo;
       const wpx=el.parentElement.getBoundingClientRect().width;
       const a0=rtMin(r.start),b0=rtMin(r.end);
-      const x0=ev.clientX;
-      let delta=0,moved=false;
+      const x0=ev.clientX,y0=ev.clientY;
+      const lanes=Array.from(host.querySelectorAll('.rt-track'));
+      const curLane=mode==='room'?(r.room||''):(r.person||'');
+      let delta=0,moved=false,laneHit=null,dy0=0;
       const tip=document.createElement('div');
       tip.className='rt-tip-time';
       el.parentElement.appendChild(tip);
@@ -1432,14 +1443,34 @@ function bindFlow(w){
         nodes.forEach(n=>{n.style.transform='translateX('+dx+'px)'});
         delta=Math.round((dx/wpx)*total/5)*5;
         const a=Math.max(0,a0+delta);
-        tip.textContent=rtClock(a)+'–'+rtClock(a+(b0-a0))+(recs.length>1?' · '+recs.length+' 段':'');
+        const dy=e2.clientY-y0;
+        dy0=dy;
+        laneHit=null;
+        lanes.forEach(t=>{
+          const q=t.getBoundingClientRect();
+          const inLane=e2.clientY>=q.top-3&&e2.clientY<=q.bottom+3&&e2.clientX>=q.left-30&&e2.clientX<=q.right;
+          t.parentElement.classList.toggle('lane-drop',inLane&&inLane!==null&&t.dataset.lane!==curLane);
+          if(inLane&&t.dataset.lane!==curLane)laneHit=t;
+        });
+        tip.textContent=rtClock(a)+'–'+rtClock(a+(b0-a0))+(recs.length>1?' · '+recs.length+' 段':'')+
+          (laneHit?' → '+(mode==='room'?laneHit.dataset.lane:rtName(laneHit.dataset.lane)):'');
         tip.style.left=((a-span.lo)/total*100)+'%';
       };
       const up=()=>{
         el.removeEventListener('pointermove',move);
         window.removeEventListener('pointerup',up);
         nodes.forEach(n=>n.classList.remove('dragging'));
+        lanes.forEach(t=>t.parentElement.classList.remove('lane-drop'));
         tip.remove();
+        if(laneHit&&Math.abs(dy0)>10){
+          const k=laneHit.dataset.lane;
+          recs.forEach(x=>{ if(mode==='room')x.room=k; else x.person=k; });
+          if(mode==='room')rtRoomIndex(k);
+          rtNoClick=Date.now()+450;
+          refreshFlow();
+          toast('已移到「'+(mode==='room'?k:rtName(k))+'」');
+          return;
+        }
         if(moved&&delta){
           let shift=delta;
           const minStart=Math.min.apply(null,recs.map(x=>rtMin(x.start)));
@@ -1623,6 +1654,8 @@ function openRoute(id,preset){
   $('#rtStart').value=r.start||(preset&&preset.at)||'';
   $('#rtEnd').value=r.end||(preset&&preset.end)||'';
   $('#rtAct').value=r.act||'';
+  $('#rtEvent').innerHTML='<option value="">不关联</option>'+data.time.map(t=>'<option value="'+safe(t.id)+'">'+safe(t.title)+'</option>').join('');
+  $('#rtEvent').value=r.ev||'';
   $('#rtSrc').value=r.src||'剧本';
   $('#rtNote').value=r.note||'';
   $('#rtError').textContent='';
@@ -1665,6 +1698,7 @@ $('#rtModal').innerHTML='<form class="dialog" id="rtf"><header><h3 id="rtTitle">
   '</div>'+
   '<label class="field" for="rtAct">在做什么<input id="rtAct" maxlength="24" placeholder="翻书桌、洗杯子、和人吵架…"></label>'+
   '<label class="field" for="rtSrc">来源<select id="rtSrc"><option>剧本</option><option>口述</option><option>推测</option></select></label>'+
+  '<label class="field" for="rtEvent">关联事件<select id="rtEvent"></select></label>'+
   '<label class="field" for="rtNote">备注<textarea id="rtNote" rows="2" maxlength="120" placeholder="谁说的、哪一页"></textarea></label>'+
   '<div class="rt-warn" id="rtWarn"></div>'+
   '<div class="error" id="rtError" role="alert"></div></div>'+
@@ -1708,7 +1742,7 @@ $('#rtf').onsubmit=ev=>{
   if(!room){$('#rtError').textContent='请填写地点。';return}
   if(a==null||b==null){$('#rtError').textContent='时间要写成 20:45 这样。';return}
   if(b<=a){$('#rtError').textContent='结束时间要晚于开始时间。';return}
-  const v={person:person,room:room,start:rtClock(a),end:rtClock(b),act:$('#rtAct').value.trim(),src:$('#rtSrc').value,note:$('#rtNote').value.trim()};
+  const v={person:person,room:room,start:rtClock(a),end:rtClock(b),act:$('#rtAct').value.trim(),src:$('#rtSrc').value,note:$('#rtNote').value.trim(),ev:$('#rtEvent').value||''};
   rtRoomIndex(room);
   if(routeEditing){Object.assign(routeEditing,v);delete routeEditing.__draft}
   else data.routes.push(Object.assign({id:'rt-'+Math.random().toString(36).slice(2,8)},v));
