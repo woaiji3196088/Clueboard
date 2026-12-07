@@ -1022,7 +1022,8 @@ Array.from(wins).forEach(w=>{if(w.active==='clues'){filters(w);renderClues(w)}})
 .rt-block.sel .rz.l{left:-3px}
 .rt-block.sel .rz.r{right:-3px}
 .rt-block.sel .rz:hover{background:#f4f7ec;box-shadow:0 0 0 1px #7d9c6a}
-.rt-marquee{position:absolute;border:1px solid #7d9c6a;background:rgba(125,156,106,.12);pointer-events:none;z-index:7}
+.rt-marquee{position:absolute;border:1px solid rgba(125,156,106,.85);background:rgba(125,156,106,.10);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45);pointer-events:none;z-index:7}
+.rt-marqueeing,.rt-marqueeing *{user-select:none!important;-webkit-user-select:none!important;cursor:crosshair!important}
 .rt-block.dragging{opacity:.85;z-index:5}
 .rt-ghost{position:absolute;top:2px;bottom:2px;border-radius:4px;background:#c9d3ba;border:1px dashed #7d9c6a;pointer-events:none}
 .rt-warn{margin-top:8px;font-size:11px;line-height:1.5;color:#b4685a}
@@ -1515,6 +1516,8 @@ function bindFlow(w){
     body.addEventListener('pointerdown',ev=>{
       if(ev.button!==0)return;
       if(ev.target.closest('.rt-block')||ev.target.closest('.rt-casegrip'))return;
+      ev.preventDefault();
+      w.el.classList.add('rt-marqueeing');
       const rect=body.getBoundingClientRect();
       const x0=ev.clientX,y0=ev.clientY;
       let moved=false;
@@ -1530,10 +1533,17 @@ function bindFlow(w){
         box.style.top=(Math.min(cy,y0)-rect.top)+'px';
         box.style.width=Math.abs(cx-x0)+'px';
         box.style.height=Math.abs(cy-y0)+'px';
+        const br={left:Math.min(cx,x0),top:Math.min(cy,y0),right:Math.max(cx,x0),bottom:Math.max(cy,y0)};
+        body.querySelectorAll('.rt-block').forEach(n=>{
+          const q=n.getBoundingClientRect();
+          const hit=!(q.right<br.left||q.left>br.right||q.bottom<br.top||q.top>br.bottom);
+          n.classList.toggle('sel',hit||(w.rtSel||[]).indexOf(n.dataset.rt)>=0);
+        });
       };
       const up=e2=>{
         body.removeEventListener('pointermove',move);
         window.removeEventListener('pointerup',up);
+        w.el.classList.remove('rt-marqueeing');
         const rc=box.getBoundingClientRect();
         box.remove();
         if(!moved){
