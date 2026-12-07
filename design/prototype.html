@@ -1280,7 +1280,7 @@ function renderFlow(w){
     (rows.length
       ? '<div class="rt-axis">'+ticks+grips+'</div><div class="rt-body"><div class="rt-grid">'+lattice+'</div>'+bands+lanes+'</div>'+
         '<div class="rt-legend">'+legend+'</div>'+alibi+
-        '<p class="rt-tip">右键在空白处左右拖，直接生成一段动线；左键拖出方块是框选，Ctrl+点击逐个加选。拖色块两端改时长，拖中间整体挪时间。带红边表示同一个人这段时间出现在两处，多半是两处说法对不上。</p>'
+        '<p class="rt-tip">右键在空白处左右拖，直接生成一段动线；左键拖出方块是框选，Ctrl+点击逐个加选。拖色块两端改时长，拖中间整体挪时间，选中后按 Delete 删除。带红边表示同一个人这段时间出现在两处，多半是两处说法对不上。</p>'
       : '<div class="route-empty"><b>还没有动线记录</b><p>在下面的时间轴按住拖一段，就会生成一条记录。</p></div>');
 }
 
@@ -1569,13 +1569,25 @@ function bindFlow(w){
   if(!w._rtKeys){
     w._rtKeys=1;
     document.addEventListener('keydown',ev=>{
-      if(!(ev.ctrlKey||ev.metaKey)||ev.key.toLowerCase()!=='a')return;
       const ae=document.activeElement;
       if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
       const tw=Array.from(wins).find(x=>x.active==='time'&&x.filter==='案件动线');
       if(!tw||!tw.el)return;
       const h2=tw.el.querySelector('.list');
       if(!h2)return;
+      if(ev.key==='Delete'||ev.key==='Backspace'){
+        const ids=(tw.rtSel||[]).slice();
+        if(!ids.length)return;
+        ev.preventDefault();
+        data.routes=data.routes.filter(r=>ids.indexOf(r.id)<0);
+        tw.rtSel=[];
+        const dead=data.caseTimes.filter(c=>ids.indexOf(c.id)>=0);
+        if(dead.length)data.caseTimes=data.caseTimes.filter(c=>ids.indexOf(c.id)<0);
+        refreshFlow();
+        toast('已删除 '+ids.length+' 段');
+        return;
+      }
+      if(!(ev.ctrlKey||ev.metaKey)||ev.key.toLowerCase()!=='a')return;
       const ids=Array.from(h2.querySelectorAll('.rt-block')).map(n=>n.dataset.rt);
       if(!ids.length)return;
       tw.rtSel=ids;
