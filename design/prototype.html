@@ -1017,6 +1017,12 @@ Array.from(wins).forEach(w=>{if(w.active==='clues'){filters(w);renderClues(w)}})
 .rt-alibi{margin:8px 0 0;font-size:10.5px;line-height:1.6;color:#6f7d64}
 .rt-alibi b{color:#b4685a;font-weight:600;margin-right:2px}
 .rt-block.sel{outline:2px solid #7d9c6a;outline-offset:1px;box-shadow:0 0 0 3px rgba(125,156,106,.18)}
+.rt-block .rz{display:none;position:absolute;top:50%;margin-top:-8px;width:6px;height:16px;border-radius:3px;background:#fff;box-shadow:0 0 0 1px rgba(90,100,80,.38);cursor:ew-resize;z-index:6}
+.rt-block.sel .rz{display:block}
+.rt-block.sel .rz.l{left:-3px}
+.rt-block.sel .rz.r{right:-3px}
+.rt-block.sel .rz:hover{background:#f4f7ec;box-shadow:0 0 0 1px #7d9c6a}
+.rt-marquee{position:absolute;border:1px solid #7d9c6a;background:rgba(125,156,106,.12);pointer-events:none;z-index:7}
 .rt-block.dragging{opacity:.85;z-index:5}
 .rt-ghost{position:absolute;top:2px;bottom:2px;border-radius:4px;background:#c9d3ba;border:1px dashed #7d9c6a;pointer-events:none}
 .rt-warn{margin-top:8px;font-size:11px;line-height:1.5;color:#b4685a}
@@ -1185,7 +1191,8 @@ function rtBlock(r,span,mode,rows,row,rowCount){
   const bad=rtOverlap(r,rows)?' warn':'';
   const top=2+row*19;
   const tip=primary+' '+r.start+'–'+r.end+(act?' · '+act:'')+(r.note?' · '+r.note:'');
-  return '<div class="rt-block'+bad+'" data-rt="'+r.id+'" style="left:'+left.toFixed(2)+'%;width:'+width.toFixed(2)+'%;top:'+top+'px;height:15px;background:'+(r.room?rtColor(r.room):'#c9c6bd')+'" title="'+safe(tip)+'">'+(label?'<span>'+safe(label)+'</span>':'')+'</div>';
+  return '<div class="rt-block'+bad+'" data-rt="'+r.id+'" style="left:'+left.toFixed(2)+'%;width:'+width.toFixed(2)+'%;top:'+top+'px;height:15px;background:'+(r.room?rtColor(r.room):'#c9c6bd')+'" title="'+safe(tip)+'">'+(label?'<span>'+safe(label)+'</span>':'')+
+    '<i class="rz l" data-rz="l"></i><i class="rz r" data-rz="r"></i></div>';
 }
 
 function rtCaseList(){
@@ -1272,7 +1279,7 @@ function renderFlow(w){
     (rows.length
       ? '<div class="rt-axis">'+ticks+grips+'</div><div class="rt-body"><div class="rt-grid">'+lattice+'</div>'+bands+lanes+'</div>'+
         '<div class="rt-legend">'+legend+'</div>'+alibi+
-        '<p class="rt-tip">按住空白处左右拖，直接生成一段动线；点色块改细节，按住色块可以整体挪时间。带红边的色块是同一个人时间重叠，多半是两处说法对不上。</p>'
+        '<p class="rt-tip">右键在空白处左右拖，直接生成一段动线；左键拖出方块是框选，Ctrl+点击逐个加选。拖色块两端改时长，拖中间整体挪时间。带红边表示同一个人这段时间出现在两处，多半是两处说法对不上。</p>'
       : '<div class="route-empty"><b>还没有动线记录</b><p>在下面的时间轴按住拖一段，就会生成一条记录。</p></div>');
 }
 
@@ -1333,7 +1340,7 @@ function bindFlow(w){
   host.querySelectorAll('.rt-seg button').forEach(b=>{
     b.onclick=()=>{w.rtMode=b.dataset.m;renderTime(w)};
   });
-  const sel=w.rtSel||(w.rtSel=[]);
+  const selOf=()=>w.rtSel||(w.rtSel=[]);
   rtSyncSel(w);
   host.querySelectorAll('.rt-block').forEach(el=>{
     el.onclick=ev=>{
@@ -1341,22 +1348,70 @@ function bindFlow(w){
       if(Date.now()<rtNoClick)return;
       const id=el.dataset.rt;
       const multi=ev.ctrlKey||ev.metaKey||ev.shiftKey;
+      const sel=selOf();
       if(multi){
         const i=sel.indexOf(id);
         if(i>=0)sel.splice(i,1);else sel.push(id);
+        w.rtSel=sel;
       }else{
-        sel.length=0;sel.push(id);
+        w.rtSel=[id];
       }
       rtSyncSel(w);
     };
     el.ondblclick=ev=>{ev.stopPropagation();openRoute(el.dataset.rt)};
+    el.querySelectorAll('.rz').forEach(hd=>{
+      hd.addEventListener('pointerdown',ev=>{
+        if(ev.button!==0)return;
+        ev.stopPropagation();
+        const r=data.routes.find(x=>x.id===el.dataset.rt);
+        if(!r)return;
+        const a0=rtMin(r.start),b0=rtMin(r.end);
+        if(a0==null||b0==null)return;
+        const span=rtSpan(data.routes.filter(x=>x.person));
+        const total=span.hi-span.lo;
+        const wpx=el.parentElement.getBoundingClientRect().width;
+        const side=hd.dataset.rz;
+        const x0=ev.clientX;
+        let a=a0,b=b0,moved=false;
+        const tip=document.createElement('div');
+        tip.className='rt-tip-time';
+        el.parentElement.appendChild(tip);
+        const move=e2=>{
+          const d=Math.round((((e2.clientX-x0)/wpx)*total)/5)*5;
+          if(Math.abs(d)>0)moved=true;
+          if(side==='l')a=Math.max(0,Math.min(a0+d,b0-5));
+          else b=Math.max(b0+d,a0+5);
+          el.style.left=((a-span.lo)/total*100).toFixed(2)+'%';
+          el.style.width=Math.max(((b-a)/total)*100,1)+'%';
+          tip.textContent=rtClock(a)+'–'+rtClock(b);
+          tip.style.left=((a-span.lo)/total*100)+'%';
+        };
+        const up=()=>{
+          hd.removeEventListener('pointermove',move);
+          window.removeEventListener('pointerup',up);
+          tip.remove();
+          if(moved){
+            r.start=rtClock(a);r.end=rtClock(b);
+            rtNoClick=Date.now()+450;
+            refreshFlow();
+            toast('已改为 '+r.start+'–'+r.end);
+          }else{
+            el.style.left='';el.style.width='';
+          }
+        };
+        try{hd.setPointerCapture(ev.pointerId)}catch(e){}
+        hd.addEventListener('pointermove',move);
+        window.addEventListener('pointerup',up);
+      });
+    });
     el.addEventListener('pointerdown',ev=>{
       if(ev.button!==0)return;
+      if(ev.target.closest('.rz'))return;
       const id=el.dataset.rt;
       const r=data.routes.find(x=>x.id===id);
       if(!r)return;
-      if(sel.indexOf(id)<0){sel.length=0;sel.push(id);rtSyncSel(w)}
-      const group=(sel.length>1)?sel.slice():[id];
+      if(selOf().indexOf(id)<0){w.rtSel=[id];rtSyncSel(w)}
+      const group=(selOf().length>1)?selOf().slice():[id];
       const recs=group.map(g=>data.routes.find(x=>x.id===g)).filter(x=>x&&rtMin(x.start)!=null&&rtMin(x.end)!=null);
       if(!recs.length)return;
       const span=rtSpan(data.routes.filter(x=>x.person));
@@ -1407,9 +1462,9 @@ function bindFlow(w){
   });
   host.querySelectorAll('.rt-track').forEach(track=>{
     track.addEventListener('pointerdown',ev=>{
-      if(ev.button!==0)return;
+      if(ev.button!==2)return;
       if(ev.target.closest('.rt-block'))return;
-      if(!(ev.ctrlKey||ev.metaKey)){w.rtSel=[];rtSyncSel(w)}
+      ev.preventDefault();
       const rect=track.getBoundingClientRect();
       const span=rtSpan(data.routes.filter(r=>r.person));
       const total=span.hi-span.lo;
@@ -1436,7 +1491,8 @@ function bindFlow(w){
         ghost.remove();
         const lane=track.dataset.lane,mode=w.rtMode||'person';
         if(!dragged){
-          openRoute(null,{lane:lane,mode:mode,at:rtClock(a0),end:rtClock(a0+15)});
+          const s=a0;
+          openRoute(null,{lane:lane,mode:mode,at:rtClock(s),end:rtClock(s+15)});
           return;
         }
         const s=Math.min(a0,b0),e=Math.max(a0,b0);
@@ -1453,6 +1509,72 @@ function bindFlow(w){
       window.addEventListener('pointerup',up);
     });
   });
+
+  const body=host.querySelector('.rt-body');
+  if(body){
+    body.addEventListener('pointerdown',ev=>{
+      if(ev.button!==0)return;
+      if(ev.target.closest('.rt-block')||ev.target.closest('.rt-casegrip'))return;
+      const rect=body.getBoundingClientRect();
+      const x0=ev.clientX,y0=ev.clientY;
+      let moved=false;
+      const box=document.createElement('div');
+      box.className='rt-marquee';
+      box.style.left=(x0-rect.left)+'px';
+      box.style.top=(y0-rect.top)+'px';
+      body.appendChild(box);
+      const move=e2=>{
+        const cx=e2.clientX,cy=e2.clientY;
+        if(Math.abs(cx-x0)>3||Math.abs(cy-y0)>3)moved=true;
+        box.style.left=(Math.min(cx,x0)-rect.left)+'px';
+        box.style.top=(Math.min(cy,y0)-rect.top)+'px';
+        box.style.width=Math.abs(cx-x0)+'px';
+        box.style.height=Math.abs(cy-y0)+'px';
+      };
+      const up=e2=>{
+        body.removeEventListener('pointermove',move);
+        window.removeEventListener('pointerup',up);
+        const rc=box.getBoundingClientRect();
+        box.remove();
+        if(!moved){
+          if(!(e2.ctrlKey||e2.metaKey)){w.rtSel=[];rtSyncSel(w)}
+          return;
+        }
+        const hits=[];
+        body.querySelectorAll('.rt-block').forEach(n=>{
+          const b=n.getBoundingClientRect();
+          if(b.right>rc.left&&b.left<rc.right&&b.bottom>rc.top&&b.top<rc.bottom)hits.push(n.dataset.rt);
+        });
+        const cur=w.rtSel||[];
+        w.rtSel=(e2.ctrlKey||e2.metaKey)?Array.from(new Set(cur.concat(hits))):hits;
+        rtSyncSel(w);
+        if(hits.length)toast('选中 '+w.rtSel.length+' 段');
+      };
+      try{body.setPointerCapture(ev.pointerId)}catch(e){}
+      body.addEventListener('pointermove',move);
+      window.addEventListener('pointerup',up);
+    });
+  }
+
+  if(!w._rtKeys){
+    w._rtKeys=1;
+    document.addEventListener('keydown',ev=>{
+      if(!(ev.ctrlKey||ev.metaKey)||ev.key.toLowerCase()!=='a')return;
+      const ae=document.activeElement;
+      if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+      const tw=Array.from(wins).find(x=>x.active==='time'&&x.filter==='案件动线');
+      if(!tw||!tw.el)return;
+      const h2=tw.el.querySelector('.list');
+      if(!h2)return;
+      const ids=Array.from(h2.querySelectorAll('.rt-block')).map(n=>n.dataset.rt);
+      if(!ids.length)return;
+      tw.rtSel=ids;
+      rtSyncSel(tw);
+      ev.preventDefault();
+      toast('已全选 '+ids.length+' 段');
+    });
+  }
+
 }
 
 let routeEditing=null,rtNoClick=0;
@@ -1976,6 +2098,7 @@ Array.from(wins).forEach(w=>{if(w.active==='time')renderTime(w)});
   document.addEventListener('contextmenu',ev=>{
     const t=ev.target;
     if(!t||!t.closest)return;
+    if(t.closest('.rt-body')&&!t.closest('.rt-block')&&!t.closest('.rt-casegrip')){ev.preventDefault();return}
 
     const block=t.closest('.rt-block');
     if(block){
