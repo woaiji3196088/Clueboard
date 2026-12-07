@@ -1171,7 +1171,19 @@ let tlDragId=null;
 function tlDrop(targetId){
   if(!tlDragId||tlDragId===targetId)return;
   const src=data.time.find(e=>e.id===tlDragId),dst=data.time.find(e=>e.id===targetId);
-  if(!src||!dst||src.phase!==dst.phase)return;
+  if(!src||!dst)return;
+  if(src.phase!==dst.phase){
+    src.phase=dst.phase;
+    const dp=tlPhases.find(x=>x.name===dst.phase);
+    const others=tlSort(data.time.filter(e=>e.phase===dst.phase&&e.id!==src.id));
+    const at=others.findIndex(e=>e.id===dst.id);
+    others.splice(at<0?others.length:at,0,src);
+    others.forEach((e,i)=>{e.order=i});
+    if(dp)dp.manual=true;
+    refreshTime();
+    toast('已移到「'+(dst.phase||'未分时间段')+'」');
+    return;
+  }
   const phase=dst.phase;
   let p=tlPhases.find(x=>x.name===phase);
   const list=p&&p.manual?data.time.filter(e=>e.phase===phase).slice().sort((a,b)=>(a.order||0)-(b.order||0)):tlSort(data.time.filter(e=>e.phase===phase));
